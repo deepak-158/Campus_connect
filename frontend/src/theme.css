@@ -1,0 +1,41 @@
+h1 { margin-bottom:var(--s3) }
+button:hover:not(:disabled) { border-color:var(--accent) }
+button,input,select { border-color:color-mix(in srgb,var(--muted) 55%,transparent) }
+.rail { background:var(--ink); border:0; color:#fff } .brand::after { content:''; display:block; width:2.5rem; height:5px; margin-top:var(--s1); background:var(--sun); border-radius:9px }
+.rail nav button, .rail .who .link { color:#CBCBCB } .rail .who span { color:#CBCBCB }
+.rail nav button:hover { background:#ffffff14; box-shadow:none }
+.rail nav button[aria-current] { background:var(--sun); color:#4A4A4A; box-shadow:none }
+.rail .badge { background:#fff; color:#4A4A4A }
+.welcome { background:var(--ink); color:#fff; border-radius:18px; padding:var(--s4) var(--s3); margin-bottom:var(--s3) }
+.welcome h2 { font-size:clamp(1.5rem,4vw,2.25rem) } .welcome p { color:#CBCBCB; max-width:40ch } .welcome .actions { margin-top:var(--s2) }
+.welcome button { background:transparent; color:#fff; border-color:#ffffff66 }
+.welcome button.primary { background:var(--sun); border-color:var(--sun); color:#4A4A4A }
+.stats { display:flex; flex-wrap:wrap; gap:var(--s2); background:none; border:0 }
+.stats li, .stats li:nth-child(-n+2) { flex:1 1 9rem; border:1px solid var(--border); border-radius:var(--r); padding:var(--s2) }
+.stats strong { font-size:2rem }
+.rows li { background:var(--surface); border:1px solid var(--border); border-radius:var(--r); padding:var(--s2); margin-bottom:var(--s1) }
+.grid li { padding:0; overflow:hidden; border-radius:14px } .grid li > div, .grid li > .price, .grid li > .tag, .grid li > .actions { margin-inline:.8rem }
+.grid li > .actions { margin-bottom:.8rem } .grid li > .tag { justify-self:start }
+.grid img, .grid .noimg { border:0; border-radius:0 }
+.tag { border:0; background:color-mix(in srgb,var(--muted) 16%,transparent); font-weight:600 }
+.tag[data-s=open] { background:var(--sun); color:#4A4A4A } .tag[data-s=accepted] { background:var(--accent); color:var(--on-accent) }
+.tag[data-s=delivered] { background:#17794a; color:#fff }
+.toolbar input[type=search] { flex:3 1 16rem; border-radius:99px; padding-inline:1.2rem }
+.composer { border-top:5px solid var(--sun); border-radius:14px }
+.empty { border:2px dashed var(--border); border-radius:14px; text-align:center; padding:var(--s4) var(--s2) }
+.steps li { position:relative; border:0; padding:.5rem 0 .5rem 2rem }
+.steps li::before { content:''; position:absolute; left:0; top:.8rem; width:14px; height:14px; border-radius:50%; border:3px solid var(--border); background:var(--surface) }
+.steps li:not(:last-child)::after { content:''; position:absolute; left:6px; top:1.7rem; bottom:-.7rem; width:2px; background:var(--border) }
+.steps li.done::before { background:var(--accent); border-color:var(--accent) } .steps li.done::after { background:var(--accent) }
+.steps li[aria-current]::before { background:var(--sun); border-color:var(--sun) }
+.hero { background:var(--ink); color:#fff; border-radius:24px; padding:var(--s4); align-self:stretch; display:grid; align-content:center; margin:var(--s2) }
+.hero em { color:var(--sun) } .hero .eyebrow { display:none }
+.auth .panel { padding:var(--s3) }
+.compose-toggle { display:none }
+@media (max-width:52rem) {
+  .rail { background:var(--ink) } .rail nav button[aria-current] { color:#4A4A4A; background:var(--sun) }
+  .compose-toggle { display:block; width:100%; order:-2 } .composer { display:none } .composer.show { display:grid }
+  .hero { padding:var(--s3) } .welcome { padding:var(--s3) var(--s2) }
+}
+.tag[data-s=open] { box-shadow: inset 0 0 0 1px #6D8196; }
+.steps li[aria-current]::before { border-color:#6D8196; }

@@ -1,0 +1,12 @@
+:root {
+  --bg:#FFFFE3; --surface:#fff; --border:#CBCBCB; --text:#4A4A4A; --muted:#5f6670;
+  --accent:#566a80; --on-accent:#fff; --ink:#4A4A4A; --sun:#FFFFE3;
+  --s1:.5rem; --s2:1rem; --s3:1.5rem; --s4:2.5rem; --r:10px; --t:180ms ease-out;
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark) {
+  :root {
+    --bg:#333333; --surface:#4A4A4A; --border:#6D8196; --text:#FFFFE3; --muted:#CBCBCB;
+    --accent:#b3c2d1; --on-accent:#333333; --ink:#262626;
+  }
+}

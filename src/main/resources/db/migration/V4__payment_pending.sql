@@ -1,0 +1,1 @@
+ALTER TABLE payment MODIFY status VARCHAR(20);

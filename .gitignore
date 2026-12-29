@@ -1,0 +1,64 @@
+
+# ==============================
+# Environment variables & secrets
+# ==============================
+.env
+.env.*
+!.env.example
+
+# Frontend environment files
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+
+# Credentials and private keys
+*.pem
+*.key
+*.p12
+*.jks
+.aws/
+
+# ==============================
+# Java / Maven / Spring Boot
+# ==============================
+target/
+*.class
+.mvn/wrapper/maven-wrapper.jar
+
+# ==============================
+# React / Node / Vite
+# ==============================
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+coverage/
+
+# Generated frontend assets copied into Spring Boot
+src/main/resources/static/
+
+# ==============================
+# Logs and backups
+# ==============================
+*.log
+logs/
+backups/
+
+# ==============================
+# IDE files
+# ==============================
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+.classpath
+.project
+.settings/
+
+# ==============================
+# Operating system files
+# ==============================
+.DS_Store
+Thumbs.db
+desktop.ini
