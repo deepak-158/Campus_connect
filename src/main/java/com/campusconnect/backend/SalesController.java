@@ -22,14 +22,22 @@ class SalesController {
             notes.save(new Note(s.buyer, "Reservation expired: " + s.item.title));
         }
     }
-    @GetMapping("/sales") List<Sale> mine(Principal p) { User u = me(p); return sales.findByBuyerOrItemSellerOrderByIdDesc(u, u); }
+    @GetMapping("/sales") List<Sale> mine(Principal p) {
+        User u = me(p);
+        var rows = sales.findByBuyerOrItemSellerOrderByIdDesc(u, u);
+        var refunded = payments.orderKeys(u, PaymentStatus.REFUNDED);
+        rows.forEach(s -> s.refunded = refunded.contains("s" + s.id));
+        return rows;
+    }
 
     @Transactional @PostMapping("/items/{id}/buy") void buy(@PathVariable Long id, Principal p) {
         User u = me(p); Item i = items.lock(id).orElseThrow();
         if (!u.emailVerified) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         require(u.role == Role.HOSTELLER && !i.reserved && !i.sold && !i.removed && !i.seller.suspended && !i.seller.id.equals(u.id));
         i.reserved = true;
-        Sale s = new Sale(); s.item = i; s.buyer = u; sales.save(s);
+        Sale s = new Sale(); s.item = i; s.buyer = u;
+        s.reservedTitle = i.title; s.reservedPrice = i.price;
+        sales.save(s);
         notes.save(new Note(i.seller, u.name + " wants to buy " + i.title));
     }
     // The seller confirms a sale; either side can call off a pending request.
@@ -49,11 +57,12 @@ class SalesController {
     @Transactional @PostMapping("/sales/{id}/received") void received(@PathVariable Long id, Principal p) {
         Sale s = sales.findById(id).orElseThrow();
         require(s.item.seller.id.equals(me(p).id) && s.paymentRef != null);
+        if (s.received) return;
         s.received = true;
         payments.verify("s" + s.id);
         notes.save(new Note(s.buyer, "Payment confirmed for " + s.item.title));
     }
-    @PostMapping("/sales/{id}/rating/{stars}") void rate(@PathVariable Long id, @PathVariable int stars, @RequestBody(required = false) Map<String, String> body, Principal p) {
+    @Transactional @PostMapping("/sales/{id}/rating/{stars}") void rate(@PathVariable Long id, @PathVariable int stars, @RequestBody(required = false) Map<String, String> body, Principal p) {
         User u = me(p); Sale s = sales.findById(id).orElseThrow();
         boolean seller = s.item.seller.id.equals(u.id);
         require(stars >= 1 && stars <= 5 && s.status == SaleStatus.SOLD && (seller || s.buyer.id.equals(u.id)));

@@ -24,7 +24,7 @@ The application is hosted on AWS EC2 and served over HTTPS using Nginx and Let's
 
 ## Key Features
 
-- **Authentication and Authorization:** Secure user authentication using JWT and role-based access control.
+- Password and Google sign-in with per-device sessions and role-based access control.
 - **Campus Workflows:** Role-based interactions and functionality for campus users.
 - **Marketplace:** Supports campus buying, selling and transaction-related workflows.
 - **Email Verification:** Email-based verification for important user actions.
@@ -43,7 +43,7 @@ The application is hosted on AWS EC2 and served over HTTPS using Nginx and Let's
 | Backend | Spring Boot, Spring Security |
 | API | REST APIs, WebSocket |
 | Database | MySQL 8 |
-| Authentication | JWT, BCrypt, Role-Based Access Control |
+| Authentication | Google Identity Services, BCrypt, rotating bearer tokens |
 | Build Tools | Maven, npm |
 | Web Server | Nginx |
 | Cloud Platform | AWS EC2 |
@@ -250,6 +250,15 @@ http://localhost:5173
 
 Vite is configured to proxy API and WebSocket requests to the Spring Boot backend during local development.
 
+### Sign in with Google
+
+In [Google Auth Platform](https://console.cloud.google.com/auth/clients), select the Campus Connect project and its Web application client. Add the exact site origins under **Authorized JavaScript origins**.
+
+- `https://campusconnectspring.duckdns.org` for the deployed site
+- `http://localhost` and `http://localhost:5173` for local development
+
+Set the server environment variable `GOOGLE_CLIENT_ID` to the public Web client ID and restart Spring Boot. The React app reads this ID from `GET /api/auth/config`. Leaving the variable empty hides the Google button. No client secret or frontend rebuild is required. Use a Gmail or Google Workspace account and select the student role on the first sign-in. If the OAuth app is in testing, add the intended testers in Google Auth Platform.
+
 ## Production Deployment
 
 Campus Connect is deployed on an AWS EC2 instance running Ubuntu.
@@ -282,7 +291,7 @@ Campus Connect is deployed on an AWS EC2 instance running Ubuntu.
 
 ## Security
 
-- JWT-based authentication.
+- Short-lived access tokens and per-device refresh tokens.
 - Role-based authorization using Spring Security.
 - BCrypt password hashing.
 - Environment-based configuration for sensitive credentials.
@@ -309,6 +318,8 @@ npm run build
 ```
 
 ### Backend Verification
+
+Tests connect only to the local MySQL schema `campus_connect_test`. Give a dedicated test account access to that schema. Set `TEST_DB_USER`, `TEST_DB_PASSWORD` and optionally `TEST_DB_PORT` (default 3306). Credentials default to `DB_USER` and `DB_PASSWORD` when the test variables are absent. Tests ignore `DB_URL` and never send verification mail.
 
 ```bash
 ./mvnw verify
@@ -339,7 +350,6 @@ Keep Swagger disabled in production unless required.
 - Enhanced application monitoring and logging.
 - Scalable WebSocket infrastructure.
 - Payment gateway integration.
-- Google OAuth integration.
 - Additional notification capabilities.
 
 ## Developer

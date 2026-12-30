@@ -10,7 +10,7 @@ import org.springframework.web.socket.*;
 import org.springframework.web.socket.config.annotation.*;
 import org.springframework.web.socket.handler.*;
 
-// After any successful change, tells signed-in browsers to refetch. No data travels over the socket.
+// Sockets carry invalidations, never chat contents.
 @Configuration @EnableWebSocket @org.springframework.scheduling.annotation.EnableScheduling
 class Live implements WebSocketConfigurer, WebMvcConfigurer, HandlerInterceptor {
     private final Logins logins;
@@ -51,8 +51,19 @@ class Live implements WebSocketConfigurer, WebMvcConfigurer, HandlerInterceptor 
         }, "/ws").setAllowedOrigins(origin);
     }
     @Override public void addInterceptors(InterceptorRegistry r) { r.addInterceptor(this).addPathPatterns("/api/**").excludePathPatterns("/api/auth/**"); }
+    static final String CHAT_USERS = Live.class.getName() + ".chatUsers";
     @Override public void afterCompletion(HttpServletRequest req, HttpServletResponse res, Object h, Exception e) {
         if (req.getMethod().equals("GET") || res.getStatus() >= 300 || e != null) return;
-        for (var s : open) try { s.sendMessage(new TextMessage("refresh")); } catch (Exception x) { open.remove(s); }
+        String path = req.getRequestURI().substring(req.getContextPath().length());
+        boolean chat = path.startsWith("/api/messages/");
+        boolean personal = path.matches("/api/(me|notes|blocks|wishlist|reports)(/.*)?");
+        Object recipients = req.getAttribute(CHAT_USERS);
+        var event = new TextMessage(chat ? "inbox" : "refresh");
+        for (var s : open) {
+            if (!(s.getAttributes().get("user") instanceof User user)) continue;
+            if (chat && (!(recipients instanceof Set<?> ids) || !ids.contains(user.id))) continue;
+            if (personal && !user.email.equals(req.getRemoteUser())) continue;
+            try { s.sendMessage(event); } catch (Exception x) { open.remove(s); }
+        }
     }
 }

@@ -71,11 +71,13 @@ class ApiController {
     // Open requests are visible to day scholars; otherwise only your own.
     @GetMapping("/errands") List<Errand> errands(Principal p) {
         User u = me(p);
-        return errands.findAll().stream().filter(e -> u.role == Role.HOSTELLER
-            ? e.requester.id.equals(u.id)
-            : e.status == Status.OPEN && !e.isExpired() && !e.requester.suspended || e.runner != null && e.runner.id.equals(u.id)).toList();
+        var rows = u.role == Role.HOSTELLER ? errands.findByRequesterIdOrderByIdDesc(u.id)
+            : errands.forRunner(u.id, Status.OPEN, java.time.Instant.now().minusSeconds(86400));
+        var refunded = payments.orderKeys(u, PaymentStatus.REFUNDED);
+        rows.forEach(e -> e.refunded = refunded.contains("e" + e.id));
+        return rows;
     }
-    @PostMapping("/errands") Errand request(@Valid @RequestBody ErrandIn in, Principal p) {
+    @Transactional @PostMapping("/errands") Errand request(@Valid @RequestBody ErrandIn in, Principal p) {
         User u = me(p); require(u.role == Role.HOSTELLER && u.emailVerified);
         Errand e = new Errand();
         e.requester = u; e.details = in.details(); e.dropPoint = in.dropPoint(); e.reward = in.reward();

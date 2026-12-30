@@ -12,6 +12,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest @AutoConfigureMockMvc
+@IsolatedDatabase
 class ConcurrencyTests {
     @Autowired MockMvc mvc; @Autowired Users users; @Autowired Items items; @Autowired Errands errands;
 

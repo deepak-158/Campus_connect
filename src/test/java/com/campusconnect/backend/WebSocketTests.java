@@ -13,7 +13,9 @@ import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@IsolatedDatabase
 class WebSocketTests {
+    @Autowired Items items;
     @Value("${local.server.port}") int port; @Autowired Users users; @Autowired Logins logins;
 
     // sends one message and returns the first reply, or "closed <code>"
@@ -30,6 +32,40 @@ class WebSocketTests {
     }
     @Test void badTokenIsDisconnected() throws Exception {
         assertEquals("closed 1008", firstReply("nonsense"));
+    }
+    private class Browser implements AutoCloseable {
+        final BlockingQueue<String> updates = new LinkedBlockingQueue<>();
+        final User user = new User();
+        final String key = UUID.randomUUID().toString();
+        final WebSocketSession socket;
+        Browser() throws Exception {
+            user.name = "Test"; user.email = UUID.randomUUID() + "@test.local"; user.role = Role.HOSTELLER;
+            users.save(user);
+            Login l = new Login(); l.user = user; l.access = AccountController.hash(key);
+            l.accessExpiry = l.refreshExpiry = java.time.Instant.now().plusSeconds(600);
+            logins.save(l);
+            socket = new StandardWebSocketClient().execute(new TextWebSocketHandler() {
+                @Override protected void handleTextMessage(WebSocketSession s, TextMessage m) { updates.add(m.getPayload()); }
+            }, "ws://localhost:" + port + "/ws").get(5, TimeUnit.SECONDS);
+            socket.sendMessage(new TextMessage(key));
+            assertEquals("refresh", updates.poll(5, TimeUnit.SECONDS));
+        }
+        public void close() throws Exception { socket.close(); }
+    }
+    @Test void chatOnlyUpdatesParticipatingBrowsers() throws Exception {
+        try (Browser buyer = new Browser(); Browser seller = new Browser(); Browser unrelated = new Browser()) {
+            Item item = new Item(); item.title = "Book"; item.seller = seller.user; item.price = java.math.BigDecimal.TEN;
+            items.save(item);
+            var request = java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://localhost:" + port + "/api/messages/" + seller.user.id))
+                .header("Authorization", "Bearer " + buyer.key).header("Content-Type", "application/json")
+                .POST(java.net.http.HttpRequest.BodyPublishers.ofString("{\"text\":\"Is the book available?\"}")).build();
+            try (var client = java.net.http.HttpClient.newHttpClient()) {
+                assertEquals(200, client.send(request, java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode());
+            }
+            assertEquals("inbox", buyer.updates.poll(5, TimeUnit.SECONDS));
+            assertEquals("inbox", seller.updates.poll(5, TimeUnit.SECONDS));
+            org.junit.jupiter.api.Assertions.assertNull(unrelated.updates.poll(300, TimeUnit.MILLISECONDS));
+        }
     }
     @Test void validTokenIsAccepted() throws Exception {
         User u = new User(); u.name = "T"; u.email = UUID.randomUUID() + "@test.local"; u.role = Role.HOSTELLER; users.save(u);

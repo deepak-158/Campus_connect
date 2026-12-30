@@ -14,6 +14,7 @@ class User {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) public Long id;
     public String name;
     @Column(unique = true) @JsonIgnore public String email;
+    @Column(unique = true) @JsonIgnore public String googleSubject;
     @JsonIgnore public String password;
     @JsonIgnore public String phone, code, purpose;
     @JsonIgnore public java.time.Instant codeExpiry;
@@ -51,12 +52,21 @@ class Errand {
     public boolean pickedUp, received, outForDelivery;
     public String pickup; // only for requests that involve collecting or buying something
     public java.time.Instant created = java.time.Instant.now();
-    public boolean isExpired() { return status == Status.OPEN && created != null && created.isBefore(java.time.Instant.now().minusSeconds(86400)); }
+    public boolean isExpired() { return status == Status.OPEN && created != null && !created.isAfter(java.time.Instant.now().minusSeconds(86400)); }
+    @Transient public boolean refunded;
     public String paymentRef;
     @Version public long version;
 }
 
-interface Users extends JpaRepository<User, Long> { org.springframework.data.domain.Page<User> findByNameContainingIgnoreCaseOrEmailContainingIgnoreCase(String n, String e, org.springframework.data.domain.Pageable page); long countBySuspendedTrue(); Optional<User> findByEmail(String email); }
+interface Users extends JpaRepository<User, Long> {
+    @org.springframework.data.jpa.repository.Query("""
+        select u from User u where (u.emailVerified = false or u.suspended = true or lower(u.email) not in :admins)
+        and (lower(u.name) like lower(concat('%', :term, '%')) or lower(u.email) like lower(concat('%', :term, '%')))""")
+    org.springframework.data.domain.Slice<User> students(String term, List<String> admins, org.springframework.data.domain.Pageable page);
+    long countBySuspendedTrue();
+    Optional<User> findByEmail(String email);
+    Optional<User> findByGoogleSubject(String subject);
+}
 
 // One row per signed-in device. Only hashes are stored.
 @Entity @Table(name = "logins")
@@ -90,6 +100,11 @@ interface Items extends JpaRepository<Item, Long> {
     boolean existsBySellerAndSoldFalseAndRemovedFalse(User seller);
 }
 interface Errands extends JpaRepository<Errand, Long> { boolean existsByPaymentRef(String ref);
+    List<Errand> findByRequesterIdOrderByIdDesc(Long requester);
+    @org.springframework.data.jpa.repository.Query("""
+        select e from Errand e where e.runner.id = :me or (e.status = :open and e.requester.suspended = false
+        and (e.created is null or e.created > :cutoff)) order by e.id desc""")
+    List<Errand> forRunner(Long me, Status open, java.time.Instant cutoff);
     @org.springframework.data.jpa.repository.Query("""
         select e from Errand e where ((:host = true and e.requester.id = :me)
           or (:host = false and (e.runner.id = :me or (e.status = :open and e.requester.suspended = false and (e.created is null or e.created > :cutoff)))))
@@ -137,7 +152,9 @@ interface Messages extends JpaRepository<Message, Long> {
     @org.springframework.data.jpa.repository.Query("select m from Message m where m.sender = ?1 or m.recipient = ?1 order by m.id desc")
     List<Message> recent(User u, org.springframework.data.domain.Pageable page);
     boolean existsBySenderIdAndRecipientId(Long from, Long to);
-    List<Message> findBySenderOrRecipientOrderById(User a, User b); }
+    List<Message> findByRecipientAndDeliveredAtIsNull(User user);
+    List<Message> findByRecipientAndSenderIdAndThreadAndReadAtIsNull(User user, Long from, String thread);
+}
 interface Notes extends JpaRepository<Note, Long> { List<Note> findByUserOrderByIdDesc(User u); }
 interface Ratings extends JpaRepository<Rating, Long> { List<Rating> findByRatee(User u); List<Rating> findByRater(User u); }
 enum SaleStatus { REQUESTED, SOLD, DECLINED }
@@ -145,6 +162,9 @@ enum SaleStatus { REQUESTED, SOLD, DECLINED }
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) public Long id;
     @ManyToOne public Item item; @ManyToOne public User buyer;
     @Enumerated(EnumType.STRING) public SaleStatus status = SaleStatus.REQUESTED;
+    public String reservedTitle;
+    public BigDecimal reservedPrice;
+    @Transient public boolean refunded;
     public String paymentRef;
     public boolean received;
     public java.time.Instant created = java.time.Instant.now();
@@ -173,10 +193,15 @@ enum PaymentStatus { PENDING, SUBMITTED, VERIFIED, REJECTED, FAILED, REFUNDED }
     Payment(String k, User from, User to, BigDecimal a, String r) { orderKey = k; payer = from; payee = to; amount = a; ref = r; }
 }
 interface Payments extends JpaRepository<Payment, Long> {
+    @org.springframework.data.jpa.repository.Query("select p.orderKey from Payment p where (p.payer = :user or p.payee = :user) and p.status = :status")
+    Set<String> orderKeys(User user, PaymentStatus status);
+    @org.springframework.data.jpa.repository.Query("select p from Payment p where (p.payer = :user or p.payee = :user) and (:key is null or p.orderKey = :key) and (p.status <> :pending or p.amount > 0) order by p.id desc")
+    List<Payment> history(User user, String key, PaymentStatus pending);
     List<Payment> findByDisputeNotNullOrderByIdDesc();
     List<Payment> findByPayerOrPayeeOrderByIdDesc(User payer, User payee);
     List<Payment> findByOrderKeyAndStatus(String orderKey, PaymentStatus status);
     default void expect(String key, User from, User to, java.math.BigDecimal amount) {
+        if (amount.signum() == 0) return;
         Payment p = new Payment(key, from, to, amount, null);
         p.status = PaymentStatus.PENDING;
         save(p);

@@ -14,7 +14,9 @@ class PaymentController {
     private User me(Principal p) { return users.findByEmail(p.getName()).orElseThrow(); }
     private static void require(boolean ok) { if (!ok) throw new ResponseStatusException(HttpStatus.CONFLICT); }
 
-    @GetMapping List<Payment> mine(Principal p) { User u = me(p); return payments.findByPayerOrPayeeOrderByIdDesc(u, u); }
+    @GetMapping List<Payment> mine(Principal p, @RequestParam(required = false) String order) {
+        return payments.history(me(p), order, PaymentStatus.PENDING);
+    }
 
     @Transactional @PostMapping("/{id}/{action}") void act(@PathVariable Long id, @PathVariable String action, @RequestBody Map<String, String> body, Principal p) {
         User u = me(p); Payment x = payments.findById(id).orElseThrow();

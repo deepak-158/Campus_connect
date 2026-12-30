@@ -20,8 +20,7 @@ class AdminController {
             "reservations", sales.count(), "deliveries", errands.count(), "payments", payments.count());
     }
     @GetMapping("/users") List<Map<String, Object>> users(@RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "0") int page) {
-        return users.findByNameContainingIgnoreCaseOrEmailContainingIgnoreCase(q, q, page(page)).stream()
-            .filter(u -> !admins.is(u))
+        return users.students(q, admins.addresses(), page(page)).stream()
             .map(u -> Map.<String, Object>of("id", u.id, "name", u.name, "email", u.email, "suspended", u.suspended)).toList();
     }
     @GetMapping("/items") List<Item> items(@RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "0") int page) {

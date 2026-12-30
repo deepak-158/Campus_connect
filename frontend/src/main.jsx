@@ -12,7 +12,7 @@ import './theme.css'
 import { live } from './live'
 import Prefs from './prefs'
 import { api, auth, setAuth, values } from './api'
-import { Field, Stars, Empty, Skeleton } from './ui'
+import { Field, Empty, Skeleton } from './ui'
 import { Icon } from './icons'
 import Auth from './Auth'
 import { Pay, Chat, Profile } from './panels'
@@ -24,7 +24,7 @@ function App() {
   const [user, setUser] = useState(null), [tab, setTab] = useState(route()[0] || 'home')
   const [paying, setPaying] = useState(null)
   const [peer, setPeer] = useState(null), [item, setItem] = useState(null), [data, setData] = useState({ msgs: [], notes: [], errands: [], sales: [], rated: [], rating: { count: 0 } })
-  const [sellerRating, setSellerRating] = useState(null)
+  const [pendingPhotos, setPendingPhotos] = useState(null)
   const [ready, setReady] = useState(false)
   const [order, setOrder] = useState(route()[1] || null), [query, setQuery] = useState('')
   const [sort, setSort] = useState('new'), [toast, setToast] = useState(''), [busy, setBusy] = useState(false)
@@ -42,10 +42,20 @@ function App() {
   }, [tab, order])
   const signOut = () => { api('/auth/logout', 'POST', { refresh: sessionStorage.getItem('refresh') }).catch(() => {}); setPaying(null); setAuth(''); setUser(null); setPeer(null); setItem(null); setTab('home') }
   const [size, setSize] = useState(100)
+  const inboxSequence = useRef(0)
+  const inbox = async () => {
+    const seq = ++inboxSequence.current
+    const [msgs, notes] = await Promise.all([api(`/messages?limit=${size}`), api('/notes')])
+    if (seq !== inboxSequence.current || !auth) return
+    setData(previous => ({ ...previous, msgs, notes }))
+    if (msgs.some(m => m.recipient.id === user.id && !m.deliveredAt)) api('/messages/delivered', 'POST').catch(() => {})
+  }
+  const latestInbox = useRef(inbox); latestInbox.current = inbox
   const refresh = async () => {
-    const [me, msgs, notes, errands, sales, rated] = await Promise.all(['/me', `/messages?limit=${size}`, '/notes', '/errands', '/sales', '/ratings/mine'].map(p => api(p)))
-    if (msgs.some(m => m.recipient.id === me.id && !m.deliveredAt)) api('/messages/delivered', 'POST').catch(() => {})
-    setUser(me); setData({ msgs, notes, errands, sales, rated, rating: await api(`/users/${me.id}/rating`) })
+    const [me, errands, sales, rated] = await Promise.all([api('/me'), api('/errands'), api('/sales'), api('/ratings/mine'), inbox()])
+    const rating = await api(`/users/${me.id}/rating`)
+    if (!auth || me.id !== user.id) return
+    setUser(me); setData(previous => ({ ...previous, errands, sales, rated, rating }))
   }
   const load = async () => {
     if (tab === 'errands' || (user.role === 'HOSTELLER' && ['items', 'sell'].includes(tab))) {
@@ -65,18 +75,34 @@ function App() {
   useEffect(() => { if (!user) return; const t = setTimeout(() => latest.current().catch(x => setError(x.message)), 300); return () => clearTimeout(t) }, [query, sort, f, size])
   useEffect(() => {
     if (!user) return
-    let ws, timer, done = false
+    let ws, timer, batch, full = false, done = false
     const connect = () => {
       ws = new WebSocket(location.origin.replace(/^http/, 'ws') + '/ws')
       live.ws = ws
       ws.onopen = () => ws.send(auth.slice(7))
-      ws.onmessage = e => e.data === 'refresh' ? latest.current().catch(() => {}) : dispatchEvent(new CustomEvent('live', { detail: e.data }))
+      ws.onmessage = e => {
+        if (e.data !== 'refresh' && e.data !== 'inbox') return dispatchEvent(new CustomEvent('live', { detail: e.data }))
+        full ||= e.data === 'refresh'
+        batch ??= setTimeout(() => {
+          const update = full ? latest.current : latestInbox.current
+          batch = undefined; full = false
+          update().catch(x => setError(x.message))
+        }, 120)
+      }
       ws.onclose = () => { if (!done) timer = setTimeout(() => api('/me').catch(() => {}).finally(() => { if (!done) connect() }), 3000) }
     }
     connect()
-    return () => { done = true; clearTimeout(timer); ws.close() }
+    return () => { done = true; clearTimeout(timer); clearTimeout(batch); inboxSequence.current++; ws.close() }
   }, [user?.id])
-  useEffect(() => { setSellerRating(null); if (item) api(`/users/${item.seller.id}/rating`).then(setSellerRating) }, [item])
+  useEffect(() => {
+    if (!user) return
+    const deadlines = data.errands.filter(e => e.status === 'OPEN' && !e.expired && e.created)
+      .map(e => Date.parse(e.created) + 86400000).filter(Number.isFinite)
+    if (!deadlines.length) return
+    const t = setTimeout(() => latest.current().catch(x => setError(x.message)), Math.max(1000, Math.min(...deadlines) - Date.now() + 100))
+    return () => clearTimeout(t)
+  }, [user?.id, data.errands])
+  useEffect(() => { setPendingPhotos(null) }, [user?.id, tab])
   useEffect(() => { setList([]); setEdit(null); setItem(null); setError(''); setReady(false); if (user) load().catch(x => setError(x.message)).finally(() => setReady(true)) }, [user?.id, tab])
   const heading = useRef(), moved = useRef(false)
   useEffect(() => {
@@ -88,11 +114,27 @@ function App() {
   useEffect(() => { if (user?.admin && !['admin', 'notes', 'profile'].includes(tab)) setTab('admin') }, [user?.admin, tab])
   if (!user) return <Auth onUser={setUser} />
   const host = user.role === 'HOSTELLER', selling = tab === 'sell', market = tab === 'items' || selling, listing = market || tab === 'errands', form = host && listing && tab !== 'items'
-  const chat = p => { setPeer(p); setTab('chat') }
   const unread = data.notes.filter(n => !n.seen).length
-  const count = s => data.errands.filter(e => e.status === s).length
-  const run = (...a) => api(...a).then(() => { setError(''); if (!/^\/(messages|notes)/.test(a[0])) setToast('Saved'); return load() }).then(() => true).catch(x => { setError(x.message); return load() })
+  const count = s => data.errands.filter(e => e.status === s && !e.expired).length
+  const run = async (...args) => {
+    const personal = /^\/(messages|notes)/.test(args[0])
+    try { await api(...args) }
+    catch (x) { setError(x.message); if (!personal) await load().catch(() => {}); return false }
+    setError('')
+    if (!personal) setToast('Saved')
+    if (!personal || live.ws?.readyState !== 1) await (personal ? inbox() : load()).catch(x => setError(x.message))
+    return true
+  }
   const track = key => { setOrder(key); setTab('orders') }
+  async function uploadPhotos(job) {
+    try {
+      await api(`/items/${job.id}/gallery`, 'POST', job.files)
+      setPendingPhotos(null)
+      setToast('Photos saved')
+    } catch (x) {
+      setPendingPhotos({ ...job, error: x.message })
+    }
+  }
   async function submit(e) {
     const { photo, more, ...v } = values(e), target = e.target, extra = [...(target.elements.more?.files || [])]
     if (extra.length > 3 || extra.some(x => x.size > 2 * 1024 * 1024)) return setError('Choose up to 3 extra photos, each under 2 MB.')
@@ -100,15 +142,16 @@ function App() {
     setBusy(true)
     try {
       const saved = await api(edit ? `/items/${edit.id}` : selling ? '/items' : '/errands', edit ? 'PUT' : 'POST', v)
-      if (photo?.size) { const f = new FormData(); f.append('file', photo); await api(`/items/${saved.id}/photo`, 'POST', f) }
-      if (extra.length) {
-        await api(`/items/${saved.id}/photos`, 'DELETE')
-        for (const x of extra) { const f = new FormData(); f.append('file', x); await api(`/items/${saved.id}/photos`, 'POST', f) }
-      }
       target.reset(); setCompose(false); setToast(edit ? 'Changes saved' : selling ? 'Item listed' : 'Request posted'); setEdit(null); setError('')
+      if (photo?.size || extra.length) {
+        const files = new FormData()
+        if (photo?.size) files.append('photo', photo)
+        for (const file of extra) files.append('extra', file)
+        await uploadPhotos({ id: saved.id, title: saved.title, files })
+      }
     } catch (x) { setError(x.message) }
     setBusy(false)
-    await load()
+    await load().catch(x => setError(x.message))
   }
   const unreadChats = data.msgs.filter(m => m.recipient.id === user.id && !m.readAt).length
   const nav = user.admin ? [['admin', 'Admin'], ['notes', 'Alerts'], ['profile', 'Profile']] : [['home', 'Home'], ['errands', host ? 'Requests' : 'Deliveries'], ...(host ? [['items', 'Market'], ['sell', 'Sell']] : []), ['orders', 'Orders'], ['chat', 'Messages'], ['notes', 'Alerts'], ['profile', 'Profile']]
@@ -129,6 +172,14 @@ function App() {
     <h1 ref={heading} tabIndex={-1}>{title}</h1>
     {ready && !found && <button className="primary" onClick={() => go('home')}>Go to Home</button>}
     {error && <div role="alert">{error} <button onClick={() => { setError(''); load().catch(x => setError(x.message)) }}>Retry</button></div>}
+    {selling && pendingPhotos && <div role="alert">
+      “{pendingPhotos.title}” was saved. The photos failed to upload. {pendingPhotos.error}
+      <div className="actions"><button disabled={busy} onClick={async () => {
+        setBusy(true)
+        try { await uploadPhotos(pendingPhotos); await load().catch(x => setError(x.message)) }
+        finally { setBusy(false) }
+      }}>Retry photos</button><button disabled={busy} onClick={() => setPendingPhotos(null)}>Keep listing as is</button></div>
+    </div>}
     {!user.admin && !user.emailVerified && tab !== 'profile' && <div role="status" className="notice">Verify your email to post, sell, buy or accept deliveries. <button onClick={() => go('profile')}>Verify now</button></div>}
     {toast && <p className="toast" role="status">{toast}</p>}
     {paying && <Pay target={paying} run={run} close={() => setPaying(null)} />}
@@ -185,7 +236,7 @@ function App() {
         <Field label="Drop point" name="dropPoint" maxLength={100} />
         <Field label="Reward (₹)" name="reward" type="number" min="0" />
       </>}
-      <button disabled={busy}>{busy ? 'Saving…' : edit ? 'Save changes' : market ? 'List item' : 'Post request'}</button>
+      <button disabled={busy || (selling && !!pendingPhotos)}>{busy ? 'Saving…' : edit ? 'Save changes' : market ? 'List item' : 'Post request'}</button>
       {edit && <button type="button" onClick={() => setEdit(null)}>Cancel editing</button>}
     </form>}
     </div>}

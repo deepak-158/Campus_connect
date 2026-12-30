@@ -3,12 +3,14 @@ import { useEffect, useState } from 'react'
 import { api } from './api'
 
 export default function Admin({ run }) {
+  const [error, setError] = useState('')
   const [view, setView] = useState('users'), [q, setQ] = useState(''), [page, setPage] = useState(0), [list, setList] = useState([]), [stats, setStats] = useState({}), [tick, setTick] = useState(0)
   useEffect(() => { api('/admin/stats').then(setStats).catch(() => {}) }, [tick])
   useEffect(() => {
     let stale = false
-    setList([])
-    api(`/admin/${view}?page=${page}&q=${encodeURIComponent(q)}`).then(r => { if (!stale) setList(r) }).catch(() => {})
+    setList([]); setError('')
+    api(`/admin/${view}?page=${page}&q=${encodeURIComponent(q)}`).then(r => { if (!stale) setList(r) })
+      .catch(x => { if (!stale) setError(x.message) })
     return () => { stale = true }
   }, [view, q, page, tick])
   const act = async path => {
@@ -28,7 +30,8 @@ export default function Admin({ run }) {
       <select aria-label="Section" value={view} onChange={e => { setView(e.target.value); setPage(0); setQ(''); setList([]) }}><option value="users">Users</option><option value="items">Listings</option><option value="reports">Reports</option><option value="disputes">Payment disputes</option><option value="deliveries">Deliveries</option><option value="reviews">Reviews</option><option value="audit">Audit log</option></select>
       {(view === 'users' || view === 'items') && <input type="search" aria-label="Search" placeholder="Search" value={q} onChange={e => { setQ(e.target.value); setPage(0) }} />}
     </div>
-    {!list.length ? <p>Nothing to show.</p> : <ul className="rows">{list.map(x => <li key={view + x.id}><div>{text(x)}</div>
+    {error ? <p role="alert">{error} <button onClick={() => setTick(t => t + 1)}>Retry</button></p> :
+      !list.length ? <p>Nothing to show.</p> : <ul className="rows">{list.map(x => <li key={view + x.id}><div>{text(x)}</div>
       {view === 'users' && <button onClick={() => act(`/admin/users/${x.id}/${x.suspended ? 'reactivate' : 'suspend'}`)}>{x.suspended ? 'Reactivate' : 'Suspend'}</button>}
       {view === 'items' && <button onClick={() => act(`/admin/items/${x.id}/remove`)}>Remove</button>}
       {view === 'reviews' && x.comment && <button onClick={() => act(`/admin/reviews/${x.id}/remove`)}>Remove comment</button>}

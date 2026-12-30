@@ -21,11 +21,13 @@ class AccountController {
     @Value("${google.client-id:}") String clientId;
     @Value("${app.log-codes:false}") boolean logCodes;
     @Value("${app.mail-from:}") String from;
-    private final JwtDecoder google = NimbusJwtDecoder.withJwkSetUri("https://www.googleapis.com/oauth2/v3/certs").build();
+    private final JwtDecoder google;
     private final Logins logins;
     @org.springframework.beans.factory.annotation.Autowired private Admins admins;
     @org.springframework.beans.factory.annotation.Autowired private jakarta.servlet.http.HttpServletRequest request;
-    AccountController(Users u, PasswordEncoder e, ObjectProvider<JavaMailSender> m, Logins l) { users = u; encoder = e; mail = m; logins = l; }
+    AccountController(Users u, PasswordEncoder e, ObjectProvider<JavaMailSender> m, Logins l, JwtDecoder google) {
+        users = u; encoder = e; mail = m; logins = l; this.google = google;
+    }
 
     static String hash(String s) {
         try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8))); }
@@ -96,21 +98,45 @@ class AccountController {
     }
     @PostMapping("/auth/login") Map<String, String> login(@RequestBody Map<String, String> m) {
         User u = find(m);
-        if (u == null || !encoder.matches(m.getOrDefault("password", ""), u.password)) throw fail(HttpStatus.UNAUTHORIZED);
+        if (u == null || u.password == null || !encoder.matches(m.getOrDefault("password", ""), u.password)) throw fail(HttpStatus.UNAUTHORIZED);
         return session(u);
     }
+    @GetMapping("/auth/config") Map<String, String> config() {
+        return Map.of("googleClientId", clientId.trim());
+    }
+    @org.springframework.transaction.annotation.Transactional
     @PostMapping("/auth/google") Map<String, String> social(@RequestBody Map<String, String> m) {
-        Jwt j = google.decode(m.get("credential"));
-        if (clientId.isBlank() || !j.getAudience().contains(clientId) || !Boolean.TRUE.equals(j.getClaimAsBoolean("email_verified"))
-            || !j.getClaimAsString("iss").endsWith("accounts.google.com")) throw fail(HttpStatus.UNAUTHORIZED);
-        String email = j.getClaimAsString("email").toLowerCase();
-        User u = users.findByEmail(email).orElse(null);
+        if (clientId.isBlank()) throw fail(HttpStatus.SERVICE_UNAVAILABLE);
+        String credential = m.get("credential");
+        if (credential == null || credential.isBlank()) throw fail(HttpStatus.BAD_REQUEST);
+        Jwt j = google.decode(credential);
+        String issuer = j.getClaimAsString("iss"), subject = j.getSubject();
+        String address = j.getClaimAsString("email");
+        if (!("accounts.google.com".equals(issuer) || "https://accounts.google.com".equals(issuer))
+                || j.getAudience() == null || !j.getAudience().contains(clientId.trim())
+                || j.getExpiresAt() == null || !j.getExpiresAt().isAfter(Instant.now())
+                || subject == null || subject.isBlank() || address == null || address.isBlank()
+                || !Boolean.TRUE.equals(j.getClaimAsBoolean("email_verified"))) throw fail(HttpStatus.UNAUTHORIZED);
+        String email = address.toLowerCase(Locale.ROOT);
+        User u = users.findByGoogleSubject(subject).orElse(null);
+        if (u != null && !email.equalsIgnoreCase(u.email)) throw fail(HttpStatus.CONFLICT);
+        if (u == null) {
+            // Link by email only when Google manages the mailbox (Gmail or Workspace).
+            if (!email.endsWith("@gmail.com") && !org.springframework.util.StringUtils.hasText(j.getClaimAsString("hd")))
+                throw fail(HttpStatus.FORBIDDEN);
+            u = users.findByEmail(email).orElse(null);
+            if (u != null && u.googleSubject != null) throw fail(HttpStatus.CONFLICT);
+        }
         if (u == null) {
             if (!m.containsKey("role")) throw fail(HttpStatus.PRECONDITION_REQUIRED);
-            u = new User(); u.email = email; u.name = j.getClaimAsString("name"); u.role = Role.valueOf(m.get("role"));
+            u = new User(); u.email = email; u.role = Role.valueOf(field(m, "role", 1));
+            u.name = Objects.toString(j.getClaimAsString("name"), email.split("@")[0]);
+        } else if (!u.emailVerified) {
+            logins.deleteAll(logins.findByUser(u));
+            u.password = null;
+            u.purpose = null;
         }
-        // an unverified account may have been created by someone else, so drop its password
-        if (!u.emailVerified) u.password = encoder.encode(UUID.randomUUID().toString());
+        u.googleSubject = subject;
         u.emailVerified = true;
         return session(u);
     }

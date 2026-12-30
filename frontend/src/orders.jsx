@@ -12,19 +12,30 @@ import { Stars, Empty, Bubbles, Composer } from './ui'
 export function toOrders({ sales, errands }, me) {
   return [
     ...errands.filter(e => e.requester.id === me.id || e.runner?.id === me.id).map(e => {
-      const steps = ['Posted', 'Accepted', ...(e.pickup ? ['Picked up'] : []), 'Out for delivery', 'Delivered', 'Paid', 'Payment confirmed'], n = steps.length
-      return { key: 'e' + e.id, path: `/errands/${e.id}`, raw: e, errand: true, title: e.details, amount: e.reward, payer: e.requester, payee: e.runner, steps,
-        done: e.received ? n : e.paymentRef ? n - 1 : e.status === 'DELIVERED' ? n - 2 : e.outForDelivery ? n - 3 : e.pickedUp ? 3 : e.status === 'ACCEPTED' ? 2 : 1 } }),
-    ...sales.map(s => ({
-      key: 's' + s.id, path: `/sales/${s.id}`, raw: s, title: s.item.title, amount: s.item.price, payer: s.buyer, payee: s.item.seller,
-      steps: ['Reserved', 'Seller accepted', 'Paid', 'Payment confirmed'], declined: s.status === 'DECLINED',
-      done: s.received ? 4 : s.paymentRef ? 3 : s.status === 'SOLD' ? 2 : 1 }))]
+      const steps = ['Posted', 'Accepted', ...(e.pickup ? ['Picked up'] : []), 'Out for delivery', 'Delivered']
+      const done = e.status === 'DELIVERED' ? steps.length : e.outForDelivery ? steps.length - 1 : e.pickedUp ? 3 : e.status === 'ACCEPTED' ? 2 : 1
+      return progress({ key: 'e' + e.id, path: `/errands/${e.id}`, raw: e, errand: true, title: e.details, amount: e.reward, payer: e.requester, payee: e.runner, steps, done, expired: e.expired })
+    }),
+    ...sales.map(s => progress({
+      key: 's' + s.id, path: `/sales/${s.id}`, raw: s, title: s.reservedTitle ?? s.item.title, amount: s.reservedPrice ?? s.item.price, payer: s.buyer, payee: s.item.seller,
+      steps: ['Reserved', 'Seller accepted'], declined: s.status === 'DECLINED', done: s.status === 'SOLD' ? 2 : 1 }))]
 }
-const label = o => o.declined ? 'Cancelled' : o.steps[o.done - 1]
+function progress(o) {
+  o.free = Number(o.amount) === 0
+  if (!o.free) {
+    o.steps.push('Payment submitted', 'Confirmed by recipient')
+    if (o.raw.refunded) o.steps.push('Refunded')
+    if (o.raw.received || o.raw.refunded) o.done = o.steps.length
+    else if (o.raw.paymentRef) o.done = o.steps.length - 1
+  }
+  o.closed = !!(o.expired || o.declined || o.done === o.steps.length)
+  return o
+}
+const label = o => o.expired ? 'Expired' : o.declined ? 'Cancelled' : o.steps[o.done - 1]
 
 function nextStep(o, me) {
   const r = o.raw, paying = o.payer.id === me
-  if (o.declined) return null
+  if (o.closed) return null
   if (!paying && o.errand && r.status === 'ACCEPTED') return r.outForDelivery ? 'Mark delivered' : r.pickup && !r.pickedUp ? 'Mark picked up' : 'Start delivery'
   if (!paying && r.status === 'REQUESTED') return 'Accept or decline the buyer'
   if (paying && !r.paymentRef && r.status === (o.errand ? 'DELIVERED' : 'SOLD')) return 'Pay now'
@@ -41,9 +52,9 @@ export function Todo({ user, data, open }) {
 export function OrderList({ user, data, open }) {
   const [past, setPast] = useState(false)
   const all = toOrders(data, user)
-  const shown = all.filter(o => past === (o.declined || o.done === o.steps.length))
+  const shown = all.filter(o => past === o.closed)
   if (!all.length) return <Empty title="No orders yet" hint="Deliveries and purchases you take part in appear here." />
-  return <><div className="segment">{[false, true].map(v => <button key={String(v)} aria-pressed={past === v} onClick={() => setPast(v)}>{v ? 'Completed' : 'Active'}</button>)}</div>
+  return <><div className="segment">{[false, true].map(v => <button key={String(v)} aria-pressed={past === v} onClick={() => setPast(v)}>{v ? 'History' : 'Active'}</button>)}</div>
   {!shown.length && <p className="muted">Nothing here yet.</p>}<ul className="rows">{shown.map(o => <li key={o.key}>
     <div><h2>{o.title}</h2><p className="muted">{o.errand ? 'Delivery' : 'Purchase'}</p></div>
     <em className="tag">{label(o)}</em><strong className="price">₹{o.amount}</strong><button onClick={() => open(o.key)}>Track</button></li>)}</ul></>
@@ -63,11 +74,12 @@ export function OrderPage({ id, user, data, run, pay, back }) {
     <div className="order-main">
     <button className="link" onClick={back}>← All orders</button>
     <header><h2>{o.title}</h2><strong className="price">₹{o.amount}</strong></header>
-    <p className="muted">{o.errand && `${r.pickup ? `From ${r.pickup}. ` : ''}Drop at ${r.dropPoint}. `}{other ? `With ${other.name}${rating?.count ? `, rated ${rating.average.toFixed(1)}` : ''}` : 'Waiting for a day scholar to accept.'}</p>
-    {o.declined ? <p role="status">This reservation was cancelled.</p> :
+    <p className="muted">{o.errand && `${r.pickup ? `From ${r.pickup}. ` : ''}Drop at ${r.dropPoint}. `}{other ? `With ${other.name}${rating?.count ? `, rated ${rating.average.toFixed(1)}` : ''}` : !o.expired && 'Waiting for a day scholar to accept.'}</p>
+    {o.expired ? <p role="status">This request expired after 24 hours. You can withdraw it and post a new one.</p> :
+      o.declined ? <p role="status">This reservation was cancelled.</p> :
       <ol className="steps">{o.steps.map((s, i) => <li key={s} className={i < o.done ? 'done' : ''} aria-current={i === o.done - 1 ? 'step' : undefined}>{s}</li>)}</ol>}
     {o.errand && <History id={r.id} version={r} />}
-    <Payments order={o.key} version={r} me={user.id} run={run} />
+    {o.free ? <p>No payment due</p> : <Payments key={o.key} order={o.key} version={r} me={user.id} run={run} />}
     <div className="actions">
       {o.errand ? <>
         {r.runner && <button className="link" onClick={() => report('errand', r.id)}>Report a problem</button>}
@@ -79,8 +91,8 @@ export function OrderPage({ id, user, data, run, pay, back }) {
       </> : r.status === 'REQUESTED' && <>
         {!paying && <button className="primary" onClick={post('confirm')}>Accept buyer</button>}
         <button onClick={async () => await confirmBox('Cancel this reservation?') && run(`${o.path}/decline`, 'POST')}>{paying ? 'Cancel reservation' : 'Decline'}</button></>}
-      {complete && paying && !r.paymentRef && <button className="primary" onClick={() => pay(o.path)}>Pay by QR</button>}
-      {!paying && r.paymentRef && !r.received && <><span>Check your bank for ID {r.paymentRef}.</span><button className="primary" onClick={post('received')}>Payment received</button></>}
+      {complete && !o.closed && paying && !r.paymentRef && <button className="primary" onClick={() => pay(o.path)}>Pay by QR</button>}
+      {!o.closed && !paying && r.paymentRef && !r.received && <><span>Check your bank for ID {r.paymentRef}.</span><button className="primary" onClick={post('received')}>Payment received</button></>}
       {complete && <Stars done={data.rated.includes(o.key)} onRate={async n => { const c = await ask('Add a comment (optional)'); if (c !== null) run(`${o.path}/rating/${n}`, 'POST', { comment: c.slice(0, 500) }) }} />}
     </div>
     </div>

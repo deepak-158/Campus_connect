@@ -16,6 +16,10 @@ class SocialController {
 
     @org.springframework.beans.factory.annotation.Autowired private MediaController media;
     @org.springframework.beans.factory.annotation.Autowired private Images images;
+    @org.springframework.beans.factory.annotation.Autowired private jakarta.servlet.http.HttpServletRequest request;
+    private void notifyChat(Message message) {
+        request.setAttribute(Live.CHAT_USERS, Set.of(message.sender.id, message.recipient.id));
+    }
     @GetMapping("/messages") List<Message> inbox(@RequestParam(defaultValue = "100") int limit, Principal p) {
         var list = new ArrayList<>(messages.recent(me(p), org.springframework.data.domain.PageRequest.of(0, Math.max(1, Math.min(limit, 2000)))));
         Collections.reverse(list);
@@ -23,8 +27,12 @@ class SocialController {
     }
     @Transactional @PostMapping("/messages/delivered") void delivered(Principal p) {
         User u = me(p);
-        messages.findBySenderOrRecipientOrderById(u, u).stream().filter(x -> x.recipient.id.equals(u.id) && x.deliveredAt == null)
-            .forEach(x -> x.deliveredAt = java.time.Instant.now());
+        Set<Long> recipients = new HashSet<>();
+        for (Message x : messages.findByRecipientAndDeliveredAtIsNull(u)) {
+            x.deliveredAt = java.time.Instant.now();
+            recipients.add(x.sender.id);
+        }
+        request.setAttribute(Live.CHAT_USERS, recipients);
     }
     @GetMapping("/me/prefs") Map<String, Boolean> prefs(Principal p) {
         User u = me(p);
@@ -33,14 +41,13 @@ class SocialController {
     @PutMapping("/me/prefs") void setPrefs(@RequestBody Map<String, Boolean> body, Principal p) {
         User u = me(p); u.muteChat = body.get("muteChat"); u.muteRatings = body.get("muteRatings"); users.save(u);
     }
-    @PostMapping("/messages/read/{from}") void read(@PathVariable Long from, @RequestParam(required = false) String thread, Principal p) {
+    @Transactional @PostMapping("/messages/read/{from}") void read(@PathVariable Long from, @RequestParam(required = false) String thread, Principal p) {
         User u = me(p);
-        var unread = messages.findBySenderOrRecipientOrderById(u, u).stream().filter(x -> x.readAt == null && x.sender.id.equals(from)
-            && x.recipient.id.equals(me(p).id) && Objects.equals(x.thread, thread)).toList();
+        var unread = messages.findByRecipientAndSenderIdAndThreadAndReadAtIsNull(u, from, thread);
         unread.forEach(x -> x.readAt = java.time.Instant.now());
-        messages.saveAll(unread);
+        if (!unread.isEmpty()) notifyChat(unread.getFirst());
     }
-    @PostMapping("/messages/{to}") void message(@PathVariable Long to, @RequestBody Map<String, String> m, @RequestParam(required = false) String thread, Principal p) {
+    @Transactional @PostMapping("/messages/{to}") void message(@PathVariable Long to, @RequestBody Map<String, String> m, @RequestParam(required = false) String thread, Principal p) {
         String text = m.getOrDefault("text", "").trim();
         if (text.isEmpty() || text.length() > 1000) throw new IllegalArgumentException();
         send(to, text, null, thread, p);
@@ -58,8 +65,8 @@ class SocialController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         if (thread == null) {
             // a general chat needs an earlier conversation, or a hosteller writing to someone with a live listing
-            boolean known = messages.findBySenderOrRecipientOrderById(x.sender, x.sender).stream()
-                .anyMatch(o -> o.sender.id.equals(to) || o.recipient.id.equals(to));
+            boolean known = messages.existsBySenderIdAndRecipientId(x.sender.id, to)
+                || messages.existsBySenderIdAndRecipientId(to, x.sender.id);
             if (!known && !(x.sender.role == Role.HOSTELLER && items.existsBySellerAndSoldFalseAndRemovedFalse(x.recipient)))
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         } else {
@@ -73,12 +80,14 @@ class SocialController {
         }
         if (file != null) try { x.image = media.store(file); } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
         messages.save(x);
+        notifyChat(x);
         if (!Boolean.TRUE.equals(x.recipient.muteChat)) notes.save(new Note(x.recipient, "New message from " + x.sender.name));
     }
     @Transactional @DeleteMapping("/messages/{id}") void unsend(@PathVariable Long id, Principal p) {
         Message x = messages.findById(id).orElseThrow();
         if (!x.sender.id.equals(me(p).id)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         x.text = ""; x.deleted = true;
+        notifyChat(x);
         if (x.image != null) { images.deleteById(x.image); x.image = null; }
     }
     @Transactional @PostMapping("/notes/{id}/seen") void seenOne(@PathVariable Long id, Principal p) {
@@ -103,7 +112,7 @@ class SocialController {
         var all = ratings.findByRatee(users.findById(id).orElseThrow());
         return Map.of("count", all.size(), "average", all.stream().mapToInt(r -> r.stars).average().orElse(0));
     }
-    @PostMapping("/errands/{id}/rating/{stars}") void rate(@PathVariable Long id, @PathVariable int stars, @RequestBody(required = false) Map<String, String> body, Principal p) {
+    @Transactional @PostMapping("/errands/{id}/rating/{stars}") void rate(@PathVariable Long id, @PathVariable int stars, @RequestBody(required = false) Map<String, String> body, Principal p) {
         User u = me(p); Errand e = errands.findById(id).orElseThrow();
         boolean asked = e.requester.id.equals(u.id), ran = e.runner != null && e.runner.id.equals(u.id);
         if (stars < 1 || stars > 5 || e.status != Status.DELIVERED || !(asked || ran)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);

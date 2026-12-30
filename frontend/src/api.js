@@ -20,8 +20,14 @@ export async function api(path, method = 'GET', body, retried) {
     if (auth === used) await renew()
     return api(path, method, body, true)
   }
-  if (!res.ok) throw new Error({ 400: 'Check the fields and try again.', 401: 'Sign-in failed or expired.', 428: 'New here? Choose your role, then use Google again.',
-    403: 'Not allowed. If your email isn’t verified, verify it in Profile.', 404: 'Not available. The other person may not have added a payment QR yet.', 429: 'Too many tries. Wait a minute.', 409: 'Someone else got there first, or this has changed.' }[res.status] || 'Server error. Try again.')
+  if (!res.ok) {
+    const error = new Error({ 400: 'Check the fields and try again.', 401: 'Sign-in failed or expired.', 428: 'New here? Choose your role to continue.',
+      403: 'Not allowed. If your email isn’t verified, verify it in Profile.',
+      404: path.endsWith('/payment') ? 'No payment QR is available. Ask the recipient to upload one in Profile.' : 'This is no longer available.',
+      429: 'Too many tries. Wait a minute.', 409: 'Someone else got there first, or this has changed.' }[res.status] || 'Server error. Try again.')
+    error.status = res.status
+    throw error
+  }
   const text = await res.text()
   return text ? JSON.parse(text) : null
 }

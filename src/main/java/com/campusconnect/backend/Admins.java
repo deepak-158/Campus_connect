@@ -8,5 +8,8 @@ import org.springframework.stereotype.Component;
 @Component
 class Admins {
     @Value("${app.admin-emails:}") String emails;
-    boolean is(User u) { return u.emailVerified && !u.suspended && Arrays.stream(emails.split(",")).anyMatch(e -> e.trim().equalsIgnoreCase(u.email)); }
+    java.util.List<String> addresses() {
+        return Arrays.stream(emails.split(",", -1)).map(e -> e.trim().toLowerCase(java.util.Locale.ROOT)).toList();
+    }
+    boolean is(User u) { return u.emailVerified && !u.suspended && addresses().contains(u.email.toLowerCase(java.util.Locale.ROOT)); }
 }

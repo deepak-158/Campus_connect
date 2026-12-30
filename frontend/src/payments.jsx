@@ -5,11 +5,19 @@ import { api } from './api'
 // Payment history for one order; a verified entry serves as its receipt.
 export default function Payments({ order, version, me, run }) {
   const [list, setList] = useState([])
-  useEffect(() => { api('/payments').then(all => setList(all.filter(p => p.orderKey === order))).catch(() => {}) }, [order, version])
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    api('/payments?order=' + encodeURIComponent(order)).then(rows => {
+      if (active) { setList(rows.filter(p => p.orderKey === order)); setError('') }
+    }).catch(x => { if (active) setError(x.message) })
+    return () => { active = false }
+  }, [order, version])
   const act = async (p, action, question) => {
     const reason = action === 'refund' ? (await confirmBox(question) ? '' : null) : (await ask(question))?.trim()
     if (reason != null && (action === 'refund' || reason)) run(`/payments/${p.id}/${action}`, 'POST', { reason: reason.slice(0, 200) })
   }
+  if (error) return <p role="alert">Payment history unavailable. {error}</p>
   if (!list.length) return null
   return <section><h3>Payments</h3><ul className="rows">{list.map(p => <li key={p.id}><div>
     <b>{p.status === 'VERIFIED' ? `Receipt #${p.id}` : `Payment #${p.id}`}</b>

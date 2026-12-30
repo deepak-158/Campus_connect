@@ -31,7 +31,12 @@ class MediaController {
     @Transactional @PostMapping("/items/{id}/photo") void photo(@PathVariable Long id, @RequestParam MultipartFile file, Principal p) throws IOException {
         Item i = items.findById(id).orElseThrow();
         require(i.seller.id.equals(me(p).id) && !i.sold && !i.removed, HttpStatus.FORBIDDEN);
+        replaceCover(i, file);
+    }
+    private void replaceCover(Item i, MultipartFile file) throws IOException {
+        String old = i.photo;
         i.photo = store(file);
+        if (old != null) images.deleteById(old);
     }
     @org.springframework.beans.factory.annotation.Autowired private ItemPhotos photos;
     private Item editable(Long id, Principal p) {
@@ -48,9 +53,37 @@ class MediaController {
         ItemPhoto x = new ItemPhoto(); x.item = i; x.image = store(file); photos.save(x);
     }
     @Transactional @DeleteMapping("/items/{id}/photos") void clearPhotos(@PathVariable Long id, Principal p) {
-        photos.deleteAll(photos.findByItem(editable(id, p)));
+        discardGallery(editable(id, p));
     }
-    @Transactional @PostMapping("/me/qr") void qr(@RequestParam MultipartFile file, Principal p) throws IOException { me(p).qr = store(file); }
+    private void discardGallery(Item item) {
+        var old = photos.findByItem(item);
+        photos.deleteAll(old);
+        old.forEach(x -> images.deleteById(x.image));
+    }
+    // Stage all new blobs in a single transaction before retiring the previous photos.
+    @Transactional(rollbackFor = IOException.class)
+    @PostMapping("/items/{id}/gallery")
+    void gallery(@PathVariable Long id, @RequestParam(required = false) MultipartFile photo,
+                 @RequestParam(required = false) List<MultipartFile> extra, Principal p) throws IOException {
+        Item item = editable(id, p);
+        require(extra == null || extra.size() <= 3, HttpStatus.BAD_REQUEST);
+        if (photo != null) replaceCover(item, photo);
+        if (extra != null && !extra.isEmpty()) {
+            List<ItemPhoto> staged = new ArrayList<>();
+            for (var file : extra) {
+                ItemPhoto x = new ItemPhoto();
+                x.item = item; x.image = store(file); staged.add(x);
+            }
+            discardGallery(item);
+            photos.saveAll(staged);
+        }
+    }
+    @Transactional @PostMapping("/me/qr") void qr(@RequestParam MultipartFile file, Principal p) throws IOException {
+        User user = me(p);
+        String old = user.qr;
+        user.qr = store(file);
+        if (old != null) images.deleteById(old);
+    }
 
     // Unguessable ids, so <img> tags can load these without a token.
     @GetMapping("/images/{id}") ResponseEntity<byte[]> image(@PathVariable String id) {
@@ -58,6 +91,7 @@ class MediaController {
         return ResponseEntity.ok().contentType(MediaType.parseMediaType(i.type)).body(i.data);
     }
     private static Map<String, Object> payment(User payee, java.math.BigDecimal amount) {
+        require(amount.signum() > 0, HttpStatus.CONFLICT);
         require(payee.qr != null, HttpStatus.NOT_FOUND);
         return Map.of("name", payee.name, "amount", amount, "qr", payee.qr);
     }
@@ -69,7 +103,7 @@ class MediaController {
     @Transactional @PostMapping("/sales/{id}/paid") void paid(@PathVariable Long id, @RequestBody Map<String, String> body, Principal p) {
         Sale s = sales.findById(id).orElseThrow();
         String ref = body.getOrDefault("ref", "").trim();
-        require(s.status == SaleStatus.SOLD && s.buyer.id.equals(me(p).id) && s.paymentRef == null, HttpStatus.FORBIDDEN);
+        require(s.status == SaleStatus.SOLD && s.buyer.id.equals(me(p).id) && s.paymentRef == null && s.item.price.signum() > 0, HttpStatus.FORBIDDEN);
         require(ref.matches("[A-Za-z0-9]{6,40}"), HttpStatus.BAD_REQUEST);
         claim(ref);
         s.paymentRef = ref;
@@ -78,7 +112,7 @@ class MediaController {
     @Transactional @PostMapping("/errands/{id}/paid") void errandPaid(@PathVariable Long id, @RequestBody Map<String, String> body, Principal p) {
         Errand e = errands.findById(id).orElseThrow();
         String ref = body.getOrDefault("ref", "").trim();
-        require(e.status == Status.DELIVERED && e.requester.id.equals(me(p).id) && e.paymentRef == null, HttpStatus.FORBIDDEN);
+        require(e.status == Status.DELIVERED && e.requester.id.equals(me(p).id) && e.paymentRef == null && e.reward.signum() > 0, HttpStatus.FORBIDDEN);
         require(ref.matches("[A-Za-z0-9]{6,40}"), HttpStatus.BAD_REQUEST);
         claim(ref);
         e.paymentRef = ref;

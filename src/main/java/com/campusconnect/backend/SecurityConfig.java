@@ -18,6 +18,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 @Configuration
 class SecurityConfig {
+    @Bean org.springframework.security.oauth2.jwt.JwtDecoder googleDecoder() {
+        return org.springframework.security.oauth2.jwt.NimbusJwtDecoder
+            .withJwkSetUri("https://www.googleapis.com/oauth2/v3/certs").build();
+    }
     @Bean SecurityFilterChain chain(HttpSecurity http, Logins logins, Admins admins) throws Exception {
         var bearer = new OncePerRequestFilter() {
             @Override protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain next) throws ServletException, IOException {
@@ -48,7 +52,7 @@ class SecurityConfig {
         return new OncePerRequestFilter() {
             @Override protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain next) throws ServletException, IOException {
                 long minute = System.currentTimeMillis() / 60000;
-                if (req.getRequestURI().startsWith("/api/auth/") && !req.getRequestURI().equals("/api/auth/refresh")) {
+                if ("POST".equals(req.getMethod()) && req.getRequestURI().startsWith("/api/auth/") && !req.getRequestURI().equals("/api/auth/refresh")) {
                     if (hits.size() > 10000) hits.clear();
                     if (hits.merge(req.getRemoteAddr() + ":" + minute, 1, Integer::sum) > 30) { res.setStatus(429); return; }
                 }
