@@ -1,83 +1,360 @@
-# VIT Campus Connect
-Spring Boot (Java 21) + React (Vite) + MySQL 8. Needs Node 20+.
+# Campus Connect
 
-## 1. Database (MySQL 8)
-Install MySQL Server and make sure it is running. Open a shell with `mysql -u root -p`, then:
+A full-stack campus community platform built using **React, Spring Boot and MySQL**, designed to simplify campus interactions and provide a centralized platform for students and other campus users.
 
-    CREATE DATABASE campus_connect;
-    CREATE USER 'campus'@'localhost' IDENTIFIED BY 'change-this-password';
-    GRANT ALL PRIVILEGES ON campus_connect.* TO 'campus'@'localhost';
+The application features secure authentication, role-based access control, marketplace functionality, email-based verification and real-time communication. It is deployed on AWS EC2 with Nginx and HTTPS.
 
-Tables are created automatically when the backend first starts.
+<p align="center">
+  <a href="https://campusconnectspring.duckdns.org">
+    <img src="https://img.shields.io/badge/Live%20Demo-Visit%20Website-2ea44f?style=for-the-badge" alt="Live Demo"/>
+  </a>
+  <img src="https://img.shields.io/badge/Java-21-orange?style=for-the-badge&logo=openjdk" alt="Java 21"/>
+  <img src="https://img.shields.io/badge/Spring%20Boot-Backend-6DB33F?style=for-the-badge&logo=springboot" alt="Spring Boot"/>
+  <img src="https://img.shields.io/badge/React-Frontend-61DAFB?style=for-the-badge&logo=react" alt="React"/>
+  <img src="https://img.shields.io/badge/MySQL-Database-4479A1?style=for-the-badge&logo=mysql" alt="MySQL"/>
+</p>
 
-## 2. Backend (terminal 1, project root)
-macOS / Linux / Git Bash:
+---
 
-    chmod +x mvnw
-    DB_USER=campus DB_PASSWORD=change-this-password APP_LOG_CODES=true ./mvnw spring-boot:run
+## Live Application
 
-Windows PowerShell:
+**Website:** https://campusconnectspring.duckdns.org
 
-    $env:DB_USER="campus"; $env:DB_PASSWORD="change-this-password"; $env:APP_LOG_CODES="true"
-    .\mvnw spring-boot:run
+The application is hosted on AWS EC2 and served over HTTPS using Nginx and Let's Encrypt.
 
-`APP_LOG_CODES=true` prints email/phone codes in this terminal. Local use only.
+## Key Features
 
-## 3. Frontend (terminal 2)
+- **Authentication and Authorization:** Secure user authentication using JWT and role-based access control.
+- **Campus Workflows:** Role-based interactions and functionality for campus users.
+- **Marketplace:** Supports campus buying, selling and transaction-related workflows.
+- **Email Verification:** Email-based verification for important user actions.
+- **Real-Time Communication:** WebSocket-based communication and updates.
+- **Database Management:** Persistent storage using MySQL.
+- **Password Security:** BCrypt password hashing.
+- **REST APIs:** Structured backend APIs for frontend and database communication.
+- **Responsive Interface:** React-based frontend for a smooth user experience.
 
-    cd frontend
-    npm install
-    npm run dev
+## Technology Stack
 
-Open http://localhost:5173. Use two different browsers to test two users.
+| Category | Technologies |
+|---|---|
+| Programming Language | Java 21, JavaScript |
+| Frontend | React 19, Vite 6, HTML, CSS |
+| Backend | Spring Boot, Spring Security |
+| API | REST APIs, WebSocket |
+| Database | MySQL 8 |
+| Authentication | JWT, BCrypt, Role-Based Access Control |
+| Build Tools | Maven, npm |
+| Web Server | Nginx |
+| Cloud Platform | AWS EC2 |
+| Process Management | systemd |
+| Domain | DuckDNS |
+| SSL Certificate | Let's Encrypt |
+| Version Control | Git, GitHub |
 
-## Build and test
-    DB_USER=campus DB_PASSWORD=change-this-password ./mvnw clean package   # needs MySQL running
-    cd frontend && npm run build
+## Application Architecture
 
-## Deploy (one server, one jar)
-From the project root (macOS / Linux / Git Bash):
+```text
+                    USER / BROWSER
+                          |
+                          |
+                       HTTPS
+                          |
+                          v
+                    NGINX SERVER
+                          |
+                +---------+---------+
+                |                   |
+                v                   v
+          React Frontend       API Requests
+                                    |
+                                    v
+                              SPRING BOOT
+                               (Port 8080)
+                                    |
+                       +------------+------------+
+                       |            |            |
+                       v            v            v
+                  Spring       WebSocket      MySQL
+                  Security       (/ws)       Database
+                       |
+                       v
+                 REST Controllers
+                       |
+                       v
+                  Service Layer
+                       |
+                       v
+                 Repository Layer
+```
 
-    (cd frontend && npm install && npm run build)
-    mkdir -p src/main/resources/static && cp -r frontend/dist/* src/main/resources/static/
-    ./mvnw clean package -DskipTests
-    set -a; source .env; set +a
-    java -jar target/campus-connect-backend-0.0.1-SNAPSHOT.jar
+### Real-Time Communication
 
-Copy `.env.example` to `.env` and fill it in first, quoting values that contain spaces.
-`VITE_GOOGLE_CLIENT_ID` must be in `frontend/.env` before the build.
-Put the app behind HTTPS with WebSocket upgrade enabled for `/ws`.
+The application uses REST APIs for regular client-server communication and WebSocket for real-time updates between connected clients.
 
-## Environment variables
-- DB_URL, DB_USER (default root), DB_PASSWORD
-- APP_ORIGIN: your site address (needed for WebSocket when deployed)
-- SPRING_MAIL_HOST, SPRING_MAIL_PORT, SPRING_MAIL_USERNAME, SPRING_MAIL_PASSWORD, MAIL_FROM
-- GOOGLE_CLIENT_ID (backend) and VITE_GOOGLE_CLIENT_ID (in `frontend/.env`)
-- PORT (default 8080), DDL_AUTO (default update), APP_LOG_CODES (default false)
+Persistent application data is stored in the MySQL database.
 
-## Email verification
-Required to post, sell, buy or accept. In Profile, press Send code and enter it.
-With `spring-boot:run` and no mail settings, the code prints in the backend terminal.
-The packaged jar never prints codes unless APP_LOG_CODES=true.
+## Project Structure
 
-## How chat works
-Messages are sent over HTTP and saved in MySQL. The server then signals connected
-browsers over WebSocket to reload. Offline users see messages and alerts at next sign-in.
+```text
+Campus_connect/
+│
+├── .github/
+│
+├── .mvn/
+│   └── wrapper/
+│
+├── frontend/
+│   ├── src/
+│   ├── public/
+│   ├── package.json
+│   └── vite.config.js
+│
+├── src/
+│   └── main/
+│       ├── java/
+│       └── resources/
+│           ├── db/migration/
+│           └── application.properties
+│
+├── .env.example
+├── .gitignore
+├── mvnw
+├── mvnw.cmd
+├── pom.xml
+└── README.md
+```
 
-## Known limits
-- No email or push notification for offline users.
-- One server only (in-memory sockets and rate limit).
-- Payments are confirmed by the payee, not by a bank. Phone codes need an SMS provider.
+## Local Installation and Setup
 
-## Backups and logs
-`DB_USER=campus DB_PASSWORD=... sh scripts/backup.sh` writes a dump to `backups/`.
-Restore: `gunzip -c backups/FILE.sql.gz | mysql -u campus -p campus_connect`.
-Logs go to `logs/` (override with LOG_FILE).
+### Prerequisites
 
-## Upgrading an existing database
-Skip this for a new database. Otherwise, before running this version, run:
-`mysql -u campus -p campus_connect < src/main/resources/db/migration/V4__payment_pending.sql`
+Install the following software:
 
-## Tests and API docs
-Backend (needs MySQL): `./mvnw verify`. Frontend: `cd frontend && npm test`.
-Start with `SWAGGER_ENABLED=true`, then open http://localhost:8080/swagger-ui.html. Keep it off in production.
+- Java JDK 21
+- Node.js 20 or later
+- npm
+- MySQL 8
+- Git
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/deepak-158/Campus_connect.git
+
+cd Campus_connect
+```
+
+### 2. Configure MySQL
+
+Start MySQL and log in:
+
+```bash
+mysql -u root -p
+```
+
+Create the database:
+
+```sql
+CREATE DATABASE campus_connect
+CHARACTER SET utf8mb4
+COLLATE utf8mb4_unicode_ci;
+```
+
+Create an application database user:
+
+```sql
+CREATE USER 'campus'@'localhost'
+IDENTIFIED BY 'your-secure-password';
+
+GRANT ALL PRIVILEGES ON campus_connect.*
+TO 'campus'@'localhost';
+
+FLUSH PRIVILEGES;
+```
+
+### 3. Configure Environment Variables
+
+Create a `.env` file using `.env.example` as a reference.
+
+Configure the following variables:
+
+```env
+DB_URL=jdbc:mysql://localhost:3306/campus_connect
+DB_USER=campus
+DB_PASSWORD=your-secure-password
+
+APP_ORIGIN=http://localhost:5173
+
+SPRING_MAIL_HOST=smtp.gmail.com
+SPRING_MAIL_PORT=587
+SPRING_MAIL_USERNAME=your-email@gmail.com
+SPRING_MAIL_PASSWORD=your-app-password
+MAIL_FROM=your-email@gmail.com
+
+GOOGLE_CLIENT_ID=
+
+APP_LOG_CODES=false
+ADMIN_EMAILS=
+
+DDL_AUTO=update
+PORT=8080
+SWAGGER_ENABLED=false
+```
+
+Use your own credentials and configuration values. Never commit actual passwords, API keys or `.env` files to GitHub.
+
+### 4. Run the Backend
+
+Open a terminal in the project root.
+
+**Windows PowerShell:**
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+**Linux / macOS:**
+
+```bash
+chmod +x mvnw
+
+./mvnw spring-boot:run
+```
+
+The backend runs at:
+
+```text
+http://localhost:8080
+```
+
+Ensure the required environment variables are configured in your terminal or IDE before starting the application.
+
+### 5. Run the Frontend
+
+Open another terminal:
+
+```bash
+cd frontend
+
+npm install
+
+npm run dev
+```
+
+The frontend runs at:
+
+```text
+http://localhost:5173
+```
+
+Vite is configured to proxy API and WebSocket requests to the Spring Boot backend during local development.
+
+## Production Deployment
+
+Campus Connect is deployed on an AWS EC2 instance running Ubuntu.
+
+### Deployment Infrastructure
+
+| Component | Implementation |
+|---|---|
+| Cloud Server | AWS EC2 |
+| Operating System | Ubuntu |
+| Frontend | React Production Build |
+| Backend | Spring Boot Executable JAR |
+| Database | MySQL 8 |
+| Reverse Proxy | Nginx |
+| Process Management | systemd |
+| Domain Management | DuckDNS |
+| HTTPS | Let's Encrypt / Certbot |
+
+### Deployment Workflow
+
+1. Push application changes to GitHub.
+2. Pull the latest source code onto the EC2 instance.
+3. Build the React frontend using `npm run build`.
+4. Package the Spring Boot backend using Maven.
+5. Run the backend as a systemd service.
+6. Configure Nginx to serve frontend files and proxy API and WebSocket requests.
+7. Access the application through the HTTPS domain.
+
+**Production URL:** https://campusconnectspring.duckdns.org
+
+## Security
+
+- JWT-based authentication.
+- Role-based authorization using Spring Security.
+- BCrypt password hashing.
+- Environment-based configuration for sensitive credentials.
+- HTTPS encryption using Let's Encrypt.
+- Nginx reverse proxy for application traffic.
+- MySQL database access restricted to the application server.
+
+## Build and Testing
+
+### Backend Build
+
+```bash
+./mvnw clean package -DskipTests
+```
+
+### Frontend Production Build
+
+```bash
+cd frontend
+
+npm install
+
+npm run build
+```
+
+### Backend Verification
+
+```bash
+./mvnw verify
+```
+
+### Frontend Tests
+
+```bash
+cd frontend
+
+npm test
+```
+
+### API Documentation
+
+Swagger can be enabled during development through:
+
+```env
+SWAGGER_ENABLED=true
+```
+
+Keep Swagger disabled in production unless required.
+
+## Future Improvements
+
+- Automated CI/CD deployment pipeline.
+- Automated database backups and recovery.
+- Enhanced application monitoring and logging.
+- Scalable WebSocket infrastructure.
+- Payment gateway integration.
+- Google OAuth integration.
+- Additional notification capabilities.
+
+## Developer
+
+**Deepak Shukla**
+
+B.Tech Computer Science and Engineering  
+Vellore Institute of Technology, Bhopal
+
+- GitHub: https://github.com/deepak-158
+- LinkedIn: https://www.linkedin.com/in/deepak-shukla-27a60628a/
+- Portfolio: https://deepakshukla.netlify.app/
+
+---
+
+<p align="center">
+  Developed to improve campus connectivity and digital collaboration.
+</p>
