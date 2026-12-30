@@ -5,10 +5,10 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Avatar, Details, Onboarding } from './profile'
 
 const student = {
-  id: 9, name: 'Asha Kapur', email: 'student@example.com', college: '', branch: '', year: null,
+  id: 9, name: 'Asha Kapur', email: 'student@example.com', college: '', course: '', branch: '', admissionYear: null,
   avatar: 'https://example.com/avatar', hasGooglePhoto: true, hasCustomPhoto: false, profileComplete: false
 }
-const profile = { ...student, college: 'Example College', branch: 'Design', year: 3, phone: '', profileComplete: true }
+const profile = { ...student, college: 'Example College', course: 'B.Des', branch: 'Design', admissionYear: 2023, phone: '', profileComplete: true }
 let root
 const view = async ui => act(async () => { root.render(ui) })
 const form = () => document.querySelector('form')
@@ -38,7 +38,9 @@ test('onboarding pre-fills registration details, validates and saves the owner f
   expect(form().checkValidity()).toBe(false)
   fields.college.value = '  Example College  '
   fields.branch.value = 'Design'
-  fields.year.value = '3'
+  fields.admissionYear.value = '2023'
+  expect(form().checkValidity()).toBe(false)
+  fields.course.value = 'B.Des'
   fields.phone.value = 'abc'
   expect(form().checkValidity()).toBe(false)
   fields.phone.value = '+919876543210'
@@ -48,10 +50,29 @@ test('onboarding pre-fills registration details, validates and saves the owner f
   await submit()
   expect(fetch.mock.calls[0][0]).toBe('/api/me')
   expect(fetch.mock.calls[0][1].method).toBe('PUT')
-  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ name: student.name, college: profile.college, branch: 'Design', year: 3, phone: '' })
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ name: student.name, college: profile.college, course: 'B.Des', branch: 'Design', admissionYear: 2023, phone: '' })
   expect(fetch).toHaveBeenCalledOnce()
   expect(update).toHaveBeenCalledWith(profile)
   expect(later).not.toHaveBeenCalled()
+})
+
+test('course and branch allow custom entries and admission year accepts calendar years only', async () => {
+  await view(<Details user={profile} update={vi.fn()} />)
+  const { course, branch, admissionYear } = form().elements
+  expect(course.value).toBe('B.Des')
+  expect(branch.value).toBe('Design')
+  expect(course.list.querySelector('option[value="B.Tech"]')).not.toBeNull()
+  expect(branch.list.querySelector('option[value="Mechanical Engineering"]')).not.toBeNull()
+  expect(admissionYear.value).toBe('2023')
+  const now = new Date().getFullYear()
+  for (const invalid of ['', '1899', '2023.5', String(now + 1)]) {
+    admissionYear.value = invalid
+    expect(form().checkValidity()).toBe(false)
+  }
+  for (const valid of ['1900', String(now)]) {
+    admissionYear.value = valid
+    expect(form().checkValidity()).toBe(true)
+  }
 })
 
 test('finish later dismisses setup without sending incomplete data', async () => {

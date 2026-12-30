@@ -18,14 +18,19 @@ class User {
     @Column(unique = true) @JsonIgnore public String googleSubject;
     @JsonIgnore @Column(length = 1024) public String googlePhoto;
     @JsonIgnore public String avatarImage;
-    @JsonIgnore public String college, branch;
-    @JsonIgnore public Integer studyYear;
+    @JsonIgnore public String college, course, branch;
+    @JsonIgnore public Integer studyYear; // Legacy ordinal, never infer a calendar year from it.
+    @JsonIgnore public Integer admissionYear;
+    static boolean validAdmissionYear(Integer year) {
+        return year != null && year >= 1900 && year <= java.time.Year.now(java.time.ZoneId.of("Asia/Kolkata")).getValue();
+    }
     public String getAvatar() {
         return avatarImage != null ? "/api/images/" + avatarImage : Objects.toString(googlePhoto, "");
     }
     boolean hasStudentDetails() {
         return name != null && !name.isBlank() && college != null && !college.isBlank()
-            && branch != null && !branch.isBlank() && studyYear != null && studyYear >= 1 && studyYear <= 8;
+            && course != null && !course.isBlank() && branch != null && !branch.isBlank()
+            && validAdmissionYear(admissionYear);
     }
     @JsonIgnore public String password;
     @JsonIgnore public String phone, code, purpose;

@@ -3,6 +3,11 @@ import { api, values } from './api'
 import { Brand, Icon } from './icons'
 import { Field } from './ui'
 
+const courses = ['B.Tech', 'M.Tech', 'B.E.', 'M.E.', 'B.Sc', 'M.Sc', 'BCA', 'MCA', 'BBA', 'MBA', 'B.Com', 'M.Com', 'BA', 'MA', 'B.Arch', 'MBBS', 'PhD']
+const branches = ['Computer Science', 'Computer Science and Engineering', 'Information Technology', 'Mechanical Engineering',
+  'Electrical Engineering', 'Electronics and Communication Engineering', 'Civil Engineering', 'Chemical Engineering',
+  'Biotechnology', 'Artificial Intelligence', 'Data Science', 'Mathematics', 'Physics', 'Commerce', 'Finance', 'Marketing']
+
 export function Avatar({ user, preview }) {
   const [failed, setFailed] = useState('')
   const url = preview || user.avatar
@@ -46,11 +51,11 @@ export function Details({ user, update, later }) {
   async function save(e) {
     const fields = values(e)
     for (const key in fields) fields[key] = fields[key].trim()
-    if (!fields.name || (!user.admin && (!fields.college || !fields.branch))) {
+    if (!fields.name || (!user.admin && (!fields.college || !fields.course || !fields.branch || !fields.admissionYear))) {
       setError('Please fill in all required details.')
       return
     }
-    if (!user.admin) fields.year = Number(fields.year)
+    if (!user.admin) fields.admissionYear = Number(fields.admissionYear)
     setError(''); setStatus(''); setBusy(true)
     try {
       if (file) {
@@ -87,11 +92,12 @@ export function Details({ user, update, later }) {
       <Field label="Full name" name="name" autoComplete="name" maxLength={100} defaultValue={user.name} />
       {!user.admin && <>
         <Field label="College or university" name="college" autoComplete="organization" maxLength={150} defaultValue={user.college} />
-        <Field label="Branch or programme" name="branch" maxLength={100} defaultValue={user.branch} placeholder="e.g. Computer Science" />
-        <label>Year of study<select name="year" required defaultValue={user.year || ''}>
-          <option value="" disabled>Select year</option>
-          {Array.from({ length: 8 }, (_, i) => <option key={i} value={i + 1}>Year {i + 1}</option>)}
-        </select></label>
+        <Field label="Course" name="course" maxLength={100} defaultValue={user.course} list="courses" placeholder="e.g. B.Tech" />
+        <datalist id="courses">{courses.map(course => <option key={course} value={course} />)}</datalist>
+        <Field label="Branch" name="branch" maxLength={100} defaultValue={user.branch} list="branches" placeholder="e.g. Computer Science" />
+        <datalist id="branches">{branches.map(branch => <option key={branch} value={branch} />)}</datalist>
+        <Field label="Admission year" name="admissionYear" type="number" inputMode="numeric" min={1900} max={new Date().getFullYear()}
+          step={1} defaultValue={user.admissionYear ?? ''} placeholder="e.g. 2023" />
       </>}
       <Field label="Phone (optional)" name="phone" type="tel" required={false} autoComplete="tel" maxLength={16}
         pattern="\+?[0-9]{10,15}" title="10 to 15 digits, optionally starting with +" defaultValue={user.phone} placeholder="10–15 digits" />

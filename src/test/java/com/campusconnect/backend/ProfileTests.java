@@ -38,20 +38,25 @@ class ProfileTests {
         return "Bearer " + key;
     }
     @Test void detailsAreRequiredAcrossSessionsAndPrivateOnListings() throws Exception {
+        owner.college = "Central College"; owner.branch = "Design"; owner.studyYear = 2;
+        users.save(owner);
         String token = session();
         mvc.perform(get("/api/me").header("Authorization", token))
             .andExpect(status().isOk()).andExpect(jsonPath("$.profileComplete").value(false));
         String body = """
-            {"name":" Priya Rao ","college":"Central College","branch":"Design","year":2,"phone":"+919876543210"}
+            {"name":" Priya Rao ","college":"Central College","course":"B.Tech","branch":"Design","admissionYear":2023,"phone":"+919876543210"}
             """;
-        for (String invalid : new String[]{body.replace("Design"," "), body.replace(":2,",":9,"), body.replace("9876543210","a")})
+        for (String invalid : new String[]{body.replace("Design"," "), body.replace("B.Tech"," "),
+                body.replace("2023","2"), body.replace("2023","9999"), body.replace("9876543210","a")})
             mvc.perform(put("/api/me").header("Authorization", token).contentType("application/json").content(invalid))
                 .andExpect(status().isBadRequest());
         assertEquals("Student", users.findById(owner.id).orElseThrow().name);
         mvc.perform(put("/api/me").header("Authorization", token).contentType("application/json").content(body))
             .andExpect(status().isOk()).andExpect(jsonPath("$.profileComplete").value(true));
         mvc.perform(get("/api/me").header("Authorization", session())).andExpect(jsonPath("$.name").value("Priya Rao"))
-            .andExpect(jsonPath("$.profileComplete").value(true)).andExpect(jsonPath("$.year").value(2));
+            .andExpect(jsonPath("$.profileComplete").value(true)).andExpect(jsonPath("$.admissionYear").value(2023))
+            .andExpect(jsonPath("$.course").value("B.Tech")).andExpect(jsonPath("$.branch").value("Design"));
+        assertEquals(2, users.findById(owner.id).orElseThrow().studyYear);
         Item item = new Item(); item.seller = owner; item.price = java.math.BigDecimal.ONE; item.title = "Notebook";
         items.save(item);
         mvc.perform(get("/api/items?mine=true").header("Authorization", token))
@@ -59,6 +64,8 @@ class ProfileTests {
             .andExpect(jsonPath("$.rows[0].seller.college").doesNotExist())
             .andExpect(jsonPath("$.rows[0].seller.branch").doesNotExist())
             .andExpect(jsonPath("$.rows[0].seller.studyYear").doesNotExist())
+            .andExpect(jsonPath("$.rows[0].seller.course").doesNotExist())
+            .andExpect(jsonPath("$.rows[0].seller.admissionYear").doesNotExist())
             .andExpect(jsonPath("$.rows[0].seller.phone").doesNotExist())
             .andExpect(jsonPath("$.rows[0].seller.email").doesNotExist());
     }

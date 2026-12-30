@@ -24,13 +24,14 @@ class ProfileController {
 
     // Student and contact details are only returned to the profile owner.
     record Profile(Long id, String name, Role role, String email, String phone, boolean emailVerified,
-                   boolean phoneVerified, boolean admin, String college, String branch, Integer year,
+                   boolean phoneVerified, boolean admin, String college, String course, String branch, Integer admissionYear,
                    boolean profileComplete, String avatar, boolean hasCustomPhoto, boolean hasGooglePhoto) {}
 
     private Profile profile(User u) {
         boolean admin = admins.is(u);
         return new Profile(u.id, u.name, u.role, u.email, Objects.toString(u.phone, ""), u.emailVerified,
-            u.phoneVerified, admin, Objects.toString(u.college, ""), Objects.toString(u.branch, ""), u.studyYear,
+            u.phoneVerified, admin, Objects.toString(u.college, ""), Objects.toString(u.course, ""),
+            Objects.toString(u.branch, ""), u.admissionYear,
             admin || u.hasStudentDetails(), u.getAvatar(), u.avatarImage != null, u.googlePhoto != null);
     }
 
@@ -50,10 +51,12 @@ class ProfileController {
         u.name = text(fields.get("name"), 100);
         if (!admins.is(u)) {
             u.college = text(fields.get("college"), 150);
+            u.course = text(fields.get("course"), 100);
             u.branch = text(fields.get("branch"), 100);
-            String year = text(fields.get("year"), 1);
-            if (!year.matches("[1-8]")) throw new IllegalArgumentException();
-            u.studyYear = Integer.valueOf(year);
+            String year = text(fields.get("admissionYear"), 4);
+            if (!year.matches("[0-9]{4}")) throw new IllegalArgumentException();
+            u.admissionYear = Integer.valueOf(year);
+            if (!User.validAdmissionYear(u.admissionYear)) throw new IllegalArgumentException();
         }
         if (fields.containsKey("phone")) {
             String phone = Objects.toString(fields.get("phone"), "").strip();

@@ -25,7 +25,7 @@ The application is hosted on AWS EC2 and served over HTTPS using Nginx and Let's
 ## Key Features
 
 - Password and Google sign-in with per-device sessions and role-based access control.
-- Student profiles with a Google picture or an uploaded photo, plus private college, programme and year details.
+- Student profiles with a Google picture or an uploaded photo, plus private college, course, branch and admission year details.
 - Delivery requests close to new runners after 24 hours. Free deliveries and purchases finish without a payment step.
 - A marketplace with saved listings, gallery retries and an order history that keeps the original reservation price and title.
 - **Email Verification:** Email-based verification for important user actions.
@@ -95,11 +95,11 @@ The app loads data over REST. The WebSocket tells browsers which data changed. F
 
 ### Student profiles
 
-Students can save their full name, college, branch or programme and year of study after registration. Phone and photo are optional. Selecting **Finish later** postpones the form until the next sign-in. Students can also edit their details from **Profile**.
+Students can save their full name, college, course (e.g. B.Tech), branch (e.g. Computer Science) and calendar year of admission (e.g. 2023) after registration. Phone and photo are optional. Selecting **Finish later** postpones the form until the next sign-in. Students can also edit their details from **Profile**.
 
 The profile API at `/api/me` keeps student details separate from the name and photo shown to peers. Custom JPG or PNG uploads up to 2 MB take priority over the Google picture. The server stores a square thumbnail of up to 384 pixels and deletes the previous upload on replacement or removal. Removing the upload restores the available Google photo or initials.
 
-For existing installations, back up MySQL before upgrading. With `DDL_AUTO=update`, Hibernate adds the nullable `users` columns `college`, `branch`, `study_year`, `avatar_image` and `google_photo`. Leaving those fields empty preserves existing accounts and prompts students to complete their details. The application stores the Google profile URL separately so removing an upload can restore the Google photo.
+For existing installations, back up MySQL before upgrading. With `DDL_AUTO=update`, Hibernate adds the nullable `users` columns `college`, `course`, `branch`, `admission_year`, `study_year`, `avatar_image` and `google_photo`. The legacy `study_year` is retained and never converted to an admission year. Leaving the new fields empty preserves existing accounts and prompts students to complete their details. The application stores the Google profile URL separately so removing an upload can restore the Google photo.
 
 Persistent application data is stored in the MySQL database.
 
