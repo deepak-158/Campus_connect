@@ -1,8 +1,9 @@
 package com.campusconnect.backend;
 
 import jakarta.servlet.http.*;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.web.context.request.*;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.*;
@@ -52,18 +53,59 @@ class Live implements WebSocketConfigurer, WebMvcConfigurer, HandlerInterceptor 
     }
     @Override public void addInterceptors(InterceptorRegistry r) { r.addInterceptor(this).addPathPatterns("/api/**").excludePathPatterns("/api/auth/**"); }
     static final String CHAT_USERS = Live.class.getName() + ".chatUsers";
+    // Collect only the affected accounts, then dispatch after the transaction and
+    // response have succeeded. A rollback never produces a notification.
+    private static final String CHANGES = Live.class.getName() + ".changes";
+    private static class Changes extends HashMap<Long, Set<String>> {}
+    static void changed(User user, String... fields) {
+        if (user == null || !(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs)) return;
+        var request = attrs.getRequest();
+        var changes = (Changes) request.getAttribute(CHANGES);
+        if (changes == null) {
+            changes = new Changes();
+            request.setAttribute(CHANGES, changes);
+        }
+        Collections.addAll(changes.computeIfAbsent(user.id, key -> new TreeSet<>()), fields);
+    }
+    static void sale(Sale sale) {
+        changed(sale.buyer, "sales");
+        changed(sale.item.seller, "sales");
+    }
+    static void delivery(Errand errand) {
+        changed(errand.requester, "errands");
+        changed(errand.runner, "errands");
+    }
+    static void payment(Payment payment) {
+        String field = payment.orderKey.startsWith("s") ? "sales" : "errands";
+        changed(payment.payer, field, "notes");
+        changed(payment.payee, field, "notes");
+    }
+
     @Override public void afterCompletion(HttpServletRequest req, HttpServletResponse res, Object h, Exception e) {
-        if (req.getMethod().equals("GET") || res.getStatus() >= 300 || e != null) return;
+        if (!Set.of("POST", "PUT", "DELETE").contains(req.getMethod()) || res.getStatus() >= 300 || e != null) return;
         String path = req.getRequestURI().substring(req.getContextPath().length());
-        boolean chat = path.startsWith("/api/messages/");
-        boolean personal = path.matches("/api/(me|notes|blocks|wishlist|reports)(/.*)?");
-        Object recipients = req.getAttribute(CHAT_USERS);
-        var event = new TextMessage(chat ? "inbox" : "refresh");
+        boolean moderation = path.startsWith("/api/admin/users/");
+        boolean market = moderation || path.matches("/api/(admin/)?items(/.*)?|/api/sales/\\d+/(confirm|decline)");
+        boolean board = moderation || path.matches("/api/errands(/\\d+/(accept|cancel))?")
+            || (req.getMethod().equals("DELETE") && path.startsWith("/api/errands/"));
+        boolean profile = path.matches("/api/me(/avatar|/verify/.*)?");
+        var changes = (Changes) req.getAttribute(CHANGES);
+        var recipients = req.getAttribute(CHAT_USERS);
         for (var s : open) {
             if (!(s.getAttributes().get("user") instanceof User user)) continue;
-            if (chat && (!(recipients instanceof Set<?> ids) || !ids.contains(user.id))) continue;
-            if (personal && !user.email.equals(req.getRemoteUser())) continue;
-            try { s.sendMessage(event); } catch (Exception x) { open.remove(s); }
+            Set<String> fields = new TreeSet<>();
+            if (changes != null) fields.addAll(changes.getOrDefault(user.id, Set.of()));
+            if (recipients instanceof Set<?> ids && ids.contains(user.id)) fields.add("inbox");
+            if (market && user.role == Role.HOSTELLER) fields.add("items");
+            if (board && user.role == Role.DAY_SCHOLAR) fields.add("errands");
+            if (user.email.equals(req.getRemoteUser())) {
+                if (profile) fields.add("me");
+                if (path.startsWith("/api/notes/")) fields.add("notes");
+                if (path.startsWith("/api/wishlist/")) fields.add("items");
+            }
+            if (path.equals("/api/runners")) fields.add("runners");
+            if (fields.isEmpty()) continue;
+            try { s.sendMessage(new TextMessage(String.join(",", fields))); } catch (Exception x) { open.remove(s); }
         }
     }
 }

@@ -48,6 +48,7 @@ class AdminController {
         Payment x = payments.findById(id).orElseThrow();
         if (x.dispute == null || x.resolution != null) throw new ResponseStatusException(HttpStatus.CONFLICT);
         x.resolution = reason(body);
+        Live.payment(x);
         x.updated = java.time.Instant.now();
         for (User u : List.of(x.payer, x.payee)) notes.save(new Note(u, "Dispute on payment #" + id + " resolved: " + x.resolution));
         audits.save(new Audit(p.getName(), "resolve dispute " + id, x.resolution));
@@ -71,7 +72,10 @@ class AdminController {
         Item i = items.lock(id).orElseThrow();
         if (i.sold || i.removed) throw new ResponseStatusException(HttpStatus.CONFLICT);
         i.removed = true;
-        sales.findByItem(i).stream().filter(s -> s.status == SaleStatus.REQUESTED).forEach(s -> s.status = SaleStatus.DECLINED);
+        sales.findByItem(i).stream().filter(s -> s.status == SaleStatus.REQUESTED).forEach(s -> {
+            s.status = SaleStatus.DECLINED;
+            Live.sale(s);
+        });
         audits.save(new Audit(p.getName(), "remove item " + id, reason(body)));
     }
 }

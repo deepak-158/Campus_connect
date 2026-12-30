@@ -75,5 +75,57 @@ class PaymentTests {
         assertEquals(200, call(rating, b, "{}"));
         assertEquals(409, call(rating, b, "{}"));
         assertEquals(before + 1, notes.findByUserOrderByIdDesc(seller).size());
+        int runnerNotes = notes.findByUserOrderByIdDesc(runner).size();
+        String deliveryRating = "/api/errands/" + e.id + "/rating/5";
+        assertEquals(200, call(deliveryRating, b, "{}"));
+        assertEquals(409, call(deliveryRating, b, "{}"));
+        assertEquals(runnerNotes + 1, notes.findByUserOrderByIdDesc(runner).size());
+    }
+    @Test void editPreservesLegacyReservationsAndNewSnapshots() throws Exception {
+        User seller = user(), buyer = user();
+        Item item = new Item(); item.seller = seller; item.price = java.math.BigDecimal.TEN; item.title = "Original";
+        items.save(item);
+        Sale legacy = new Sale(); legacy.buyer = buyer; legacy.item = item; legacy.status = SaleStatus.DECLINED;
+        sales.save(legacy);
+        String auth = token(seller);
+        for (int i = 1; i <= 2; i++) {
+            var edit = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/items/" + item.id)
+                .header("Authorization", auth).contentType("application/json")
+                .content("{\"title\":\"Revision " + i + "\",\"price\":" + i + "}");
+            assertEquals(200, mvc.perform(edit).andReturn().getResponse().getStatus());
+            Sale saved = sales.findById(legacy.id).orElseThrow();
+            assertEquals("Original", saved.reservedTitle);
+            assertEquals(10, saved.reservedPrice.intValueExact());
+        }
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/sales")
+                .header("Authorization", token(buyer)))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$[0].item.title").value("Original"))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$[0].item.price").value(10))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$[0].item.seller.id").value(seller.id));
+    }
+    @Test void expiredRequestsCannotBeTakenOrAppearOnRunnerBoard() throws Exception {
+        User host = user(), runner = user(); runner.role = Role.DAY_SCHOLAR; users.save(runner);
+        Errand request = new Errand(); request.requester = host; request.details = UUID.randomUUID().toString();
+        request.dropPoint = "Gate"; request.reward = java.math.BigDecimal.ONE;
+        request.created = java.time.Instant.now().minusSeconds(86401);
+        errands.save(request);
+        assertEquals(true, request.isExpired());
+        assertEquals(409, call("/api/errands/" + request.id + "/accept", token(runner), ""));
+        assertEquals(0, errands.board(runner.id, false, Status.OPEN, java.time.Instant.now().minusSeconds(86400),
+            request.details, false, org.springframework.data.domain.PageRequest.of(0, 20)).getNumberOfElements());
+    }
+    @Test void administratorsAreExcludedBeforePagination() {
+        String term = UUID.randomUUID().toString();
+        var group = new java.util.ArrayList<User>();
+        for (int i = 0; i < 22; i++) {
+            User u = user(); u.name = term; group.add(users.save(u));
+        }
+        var excluded = java.util.List.of(group.get(15).email);
+        var first = users.students(term, excluded, org.springframework.data.domain.PageRequest.of(0, 20, org.springframework.data.domain.Sort.by("id")));
+        assertEquals(20, first.getNumberOfElements());
+        assertEquals(true, first.hasNext());
+        var last = users.students(term, excluded, first.nextPageable());
+        assertEquals(1, last.getNumberOfElements());
+        assertEquals(group.getLast().id, last.getContent().getFirst().id);
     }
 }

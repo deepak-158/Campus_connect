@@ -32,7 +32,8 @@ class GoogleLoginTests {
         mvc.perform(get("/api/auth/config")).andExpect(jsonPath("$.googleClientId").value(CLIENT));
         var token = Jwt.withTokenValue("example").header("alg", "RS256")
             .issuer("https://accounts.google.com").subject(subject).audience(java.util.List.of(CLIENT))
-            .expiresAt(Instant.now().plusSeconds(120)).claim("email", email).claim("email_verified", true);
+            .expiresAt(Instant.now().plusSeconds(120)).claim("email", email).claim("email_verified", true)
+            .claim("picture", "https://lh3.googleusercontent.com/a/test");
         when(decoder.decode("example")).thenReturn(token.build());
         var login = "{\"credential\":\"example\"}";
         mvc.perform(post("/api/auth/google").contentType("application/json").content(login)).andExpect(status().is(428));
@@ -42,6 +43,15 @@ class GoogleLoginTests {
         mvc.perform(post("/api/auth/google").contentType("application/json").content(login)).andExpect(status().isOk());
         User user = users.findByGoogleSubject(subject).orElseThrow();
         assertTrue(user.emailVerified);
+        assertEquals("https://lh3.googleusercontent.com/a/test", user.getAvatar());
+        assertFalse(user.hasStudentDetails());
+        user.avatarImage = "upload";
+        users.save(user);
+        when(decoder.decode("example")).thenReturn(token.claim("picture", "https://lh4.googleusercontent.com/a/next").build());
+        mvc.perform(post("/api/auth/google").contentType("application/json").content(login)).andExpect(status().isOk());
+        var returning = users.findByGoogleSubject(subject).orElseThrow();
+        assertEquals("https://lh4.googleusercontent.com/a/next", returning.googlePhoto);
+        assertEquals("/api/images/upload", returning.getAvatar());
         assertEquals(Role.DAY_SCHOLAR, user.role);
         when(decoder.decode("example")).thenReturn(token.audience(java.util.List.of("different-client")).build());
         mvc.perform(post("/api/auth/google").contentType("application/json").content(login)).andExpect(status().isUnauthorized());

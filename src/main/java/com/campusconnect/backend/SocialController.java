@@ -117,8 +117,10 @@ class SocialController {
         boolean asked = e.requester.id.equals(u.id), ran = e.runner != null && e.runner.id.equals(u.id);
         if (stars < 1 || stars > 5 || e.status != Status.DELIVERED || !(asked || ran)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         Rating r = new Rating(); r.errand = e; r.rater = u; r.ratee = asked ? e.runner : e.requester; r.stars = stars; r.comment = comment(body);
+        ratings.saveAndFlush(r);
         if (!Boolean.TRUE.equals(r.ratee.muteRatings)) notes.save(new Note(r.ratee, u.name + " rated you " + stars + " stars"));
-        ratings.save(r);
+        Live.changed(r.rater, "rated");
+        Live.changed(r.ratee, "rating", "notes");
     }
     @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
     @ResponseStatus(HttpStatus.CONFLICT) void twice() {}

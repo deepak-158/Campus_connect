@@ -23,7 +23,6 @@ class AccountController {
     @Value("${app.mail-from:}") String from;
     private final JwtDecoder google;
     private final Logins logins;
-    @org.springframework.beans.factory.annotation.Autowired private Admins admins;
     @org.springframework.beans.factory.annotation.Autowired private jakarta.servlet.http.HttpServletRequest request;
     AccountController(Users u, PasswordEncoder e, ObjectProvider<JavaMailSender> m, Logins l, JwtDecoder google) {
         users = u; encoder = e; mail = m; logins = l; this.google = google;
@@ -137,6 +136,9 @@ class AccountController {
             u.purpose = null;
         }
         u.googleSubject = subject;
+        String picture = j.getClaimAsString("picture");
+        u.googlePhoto = picture != null && picture.length() <= 1024 &&
+                picture.matches("https://lh[0-9]+\\.googleusercontent\\.com/[^\\s]+") ? picture : null;
         u.emailVerified = true;
         return session(u);
     }
@@ -166,17 +168,6 @@ class AccountController {
         logins.deleteAll(logins.findByUser(u));
     }
     private User me(Principal p) { return users.findByEmail(p.getName()).orElseThrow(); }
-    @GetMapping("/me") Map<String, Object> current(Principal p) {
-        User u = me(p);
-        return Map.of("id", u.id, "name", u.name, "role", u.role, "email", u.email, "phone", Objects.toString(u.phone, ""),
-            "emailVerified", u.emailVerified, "phoneVerified", u.phoneVerified, "admin", admins.is(u));
-    }
-    @PutMapping("/me") void update(@RequestBody Map<String, String> m, Principal p) {
-        User u = me(p); String phone = field(m, "phone", 10);
-        u.name = field(m, "name", 1);
-        if (!phone.equals(u.phone)) { u.phone = phone; u.phoneVerified = false; if ("phone".equals(u.purpose)) u.purpose = null; }
-        users.save(u);
-    }
     @PostMapping("/me/code/{type}") void code(@PathVariable String type, Principal p) {
         if (!type.equals("email") && !type.equals("phone")) throw fail(HttpStatus.BAD_REQUEST);
         send(me(p), type);

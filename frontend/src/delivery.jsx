@@ -15,8 +15,12 @@ export function History({ id, version }) {
 export function Availability({ host }) {
   const [state, setState] = useState(null)
   const load = () => api('/runners').then(setState).catch(() => {})
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    load()
+    addEventListener('runners', load)
+    return () => removeEventListener('runners', load)
+  }, [])
   if (!state) return null
-  if (host) return <p className="muted">{state.count} runner(s) marked available</p>
-  return <label><input type="checkbox" checked={state.available} onChange={e => api('/runners', 'PUT', { available: e.target.checked }).then(load).catch(x => notice(x.message))} /> I’m available for deliveries</label>
+  if (host) return <p className="muted">{state.count} {state.count === 1 ? 'runner' : 'runners'} available</p>
+  return <label className="available"><input type="checkbox" checked={state.available} onChange={e => api('/runners', 'PUT', { available: e.target.checked }).then(load).catch(x => notice(x.message))} /> I’m available for deliveries</label>
 }

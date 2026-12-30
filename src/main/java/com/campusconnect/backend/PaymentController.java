@@ -40,6 +40,7 @@ class PaymentController {
             x.dispute = reason;
         }
         x.updated = java.time.Instant.now();
+        Live.payment(x);
         notes.save(new Note(payee ? x.payer : x.payee, "Payment " + action + " by " + u.name + (reason.isEmpty() ? "" : ": " + reason)));
     }
 }

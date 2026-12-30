@@ -37,5 +37,7 @@ test('expiry closes a request and refunds take precedence over receipts', () => 
   }, me)
   expect(expired.closed).toBe(true)
   expect(refunded.steps[refunded.done - 1]).toBe('Refunded')
+  expect(refunded.steps).not.toContain('Confirmed by recipient')
+  expect(refunded.closed).toBe(true)
   expect(refunded).toMatchObject({ title: 'Original', amount: 15, closed: true })
 })

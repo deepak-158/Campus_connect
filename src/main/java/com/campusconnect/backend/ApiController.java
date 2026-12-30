@@ -53,13 +53,22 @@ class ApiController {
         Item i = new Item(); i.seller = u;
         return save(i, in);
     }
-    @PutMapping("/items/{id}") Item edit(@PathVariable Long id, @Valid @RequestBody ItemIn in, Principal p) { Item i = own(id, p); require(!i.reserved); return save(i, in); }
+    @Transactional @PutMapping("/items/{id}") Item edit(@PathVariable Long id, @Valid @RequestBody ItemIn in, Principal p) {
+        Item i = own(id, p);
+        require(!i.reserved);
+        // Preserve the last known terms of legacy reservations before overwriting the listing.
+        sales.findByItem(i).forEach(Sale::snapshot);
+        return save(i, in);
+    }
     @Transactional @DeleteMapping("/items/{id}") void remove(@PathVariable Long id, Principal p) {
         Item i = own(id, p); i.removed = true;
-        sales.findByItem(i).forEach(s -> s.status = SaleStatus.DECLINED);
+        sales.findByItem(i).stream().filter(s -> s.status == SaleStatus.REQUESTED).forEach(s -> {
+            s.status = SaleStatus.DECLINED;
+            Live.sale(s);
+        });
     }
     private Item own(Long id, Principal p) {
-        Item i = items.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        Item i = items.lock(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         require(i.seller.id.equals(me(p).id) && !i.sold && !i.removed);
         return i;
     }
@@ -84,6 +93,7 @@ class ApiController {
         e.pickup = in.pickup() == null || in.pickup().isBlank() ? null : in.pickup().trim();
         errands.save(e);
         events.save(new ErrandEvent(e.id, "posted", null));
+        Live.delivery(e);
         return e;
     }
     @Transactional @PostMapping("/errands/{id}/{action}") Errand act(@PathVariable Long id, @PathVariable String action, @RequestParam(required = false) String reason, @RequestParam(required = false) Integer eta, Principal p) {
@@ -99,6 +109,8 @@ class ApiController {
         else if (action.equals("delivered") && mine && e.status == Status.ACCEPTED && e.outForDelivery) { e.status = Status.DELIVERED; payments.expect("e" + e.id, e.requester, e.runner, e.reward); }
         else throw new ResponseStatusException(HttpStatus.CONFLICT);
         events.save(new ErrandEvent(e.id, action, action.equals("accept") ? eta : null));
+        Live.delivery(e);
+        Live.changed(e.requester, "notes");
         notes.save(new Note(e.requester, u.name + ": " + action + (action.equals("cancel") ? " (" + reason + ")" : "") + " \u2013 " + e.details));
         return errands.save(e);
     }
@@ -107,6 +119,7 @@ class ApiController {
         Errand e = errands.findById(id).orElseThrow();
         require(e.requester.id.equals(me(p).id) && e.status == Status.OPEN);
         errands.delete(e);
+        Live.delivery(e);
     }
 
     @ExceptionHandler({DataIntegrityViolationException.class, OptimisticLockingFailureException.class})

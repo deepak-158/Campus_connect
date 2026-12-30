@@ -40,6 +40,7 @@ class WebSocketTests {
         final WebSocketSession socket;
         Browser() throws Exception {
             user.name = "Test"; user.email = UUID.randomUUID() + "@test.local"; user.role = Role.HOSTELLER;
+            user.emailVerified = true;
             users.save(user);
             Login l = new Login(); l.user = user; l.access = AccountController.hash(key);
             l.accessExpiry = l.refreshExpiry = java.time.Instant.now().plusSeconds(600);
@@ -74,5 +75,25 @@ class WebSocketTests {
         l.accessExpiry = l.refreshExpiry = java.time.Instant.now().plusSeconds(600);
         logins.save(l);
         assertEquals("refresh", firstReply(t));
+    }
+    @Test void saleChangesOnlyInvalidateTheRelevantViews() throws Exception {
+        try (Browser buyer = new Browser(); Browser seller = new Browser(); Browser observer = new Browser();
+             var client = java.net.http.HttpClient.newHttpClient()) {
+            Item item = new Item(); item.title = "Book"; item.seller = seller.user; item.price = java.math.BigDecimal.TEN;
+            items.save(item);
+            var base = "http://localhost:" + port + "/api/";
+            var buy = java.net.http.HttpRequest.newBuilder(java.net.URI.create(base + "items/" + item.id + "/buy"))
+                .header("Authorization", "Bearer " + buyer.key).POST(java.net.http.HttpRequest.BodyPublishers.noBody()).build();
+            assertEquals(200, client.send(buy, java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode());
+            assertEquals("items,sales", buyer.updates.poll(5, TimeUnit.SECONDS));
+            assertEquals("items,notes,sales", seller.updates.poll(5, TimeUnit.SECONDS));
+            assertEquals("items", observer.updates.poll(5, TimeUnit.SECONDS));
+            var read = java.net.http.HttpRequest.newBuilder(java.net.URI.create(base + "notes/seen"))
+                .header("Authorization", "Bearer " + seller.key).POST(java.net.http.HttpRequest.BodyPublishers.noBody()).build();
+            assertEquals(200, client.send(read, java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode());
+            assertEquals("notes", seller.updates.poll(5, TimeUnit.SECONDS));
+            org.junit.jupiter.api.Assertions.assertNull(observer.updates.poll(250, TimeUnit.MILLISECONDS));
+            org.junit.jupiter.api.Assertions.assertNull(buyer.updates.poll(250, TimeUnit.MILLISECONDS));
+        }
     }
 }

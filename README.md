@@ -25,14 +25,15 @@ The application is hosted on AWS EC2 and served over HTTPS using Nginx and Let's
 ## Key Features
 
 - Password and Google sign-in with per-device sessions and role-based access control.
-- **Campus Workflows:** Role-based interactions and functionality for campus users.
-- **Marketplace:** Supports campus buying, selling and transaction-related workflows.
+- Student profiles with a Google picture or an uploaded photo, plus private college, programme and year details.
+- Delivery requests close to new runners after 24 hours. Free deliveries and purchases finish without a payment step.
+- A marketplace with saved listings, gallery retries and an order history that keeps the original reservation price and title.
 - **Email Verification:** Email-based verification for important user actions.
-- **Real-Time Communication:** WebSocket-based communication and updates.
+- WebSocket updates for the affected views, including private chat and order notifications.
 - **Database Management:** Persistent storage using MySQL.
 - **Password Security:** BCrypt password hashing.
 - **REST APIs:** Structured backend APIs for frontend and database communication.
-- **Responsive Interface:** React-based frontend for a smooth user experience.
+- Laptop navigation, a compact tablet sidebar and bottom navigation on phones.
 
 ## Technology Stack
 
@@ -90,7 +91,15 @@ The application is hosted on AWS EC2 and served over HTTPS using Nginx and Let's
 
 ### Real-Time Communication
 
-The application uses REST APIs for regular client-server communication and WebSocket for real-time updates between connected clients.
+The app loads data over REST. The WebSocket tells browsers which data changed. For example, a chat message prompts the participants to refresh their conversations and notifications. Marketplace updates refresh the list only when it is visible.
+
+### Student profiles
+
+Students can save their full name, college, branch or programme and year of study after registration. Phone and photo are optional. Selecting **Finish later** postpones the form until the next sign-in. Students can also edit their details from **Profile**.
+
+The profile API at `/api/me` keeps student details separate from the name and photo shown to peers. Custom JPG or PNG uploads up to 2 MB take priority over the Google picture. The server stores a square thumbnail of up to 384 pixels and deletes the previous upload on replacement or removal. Removing the upload restores the available Google photo or initials.
+
+For existing installations, back up MySQL before upgrading. With `DDL_AUTO=update`, Hibernate adds the nullable `users` columns `college`, `branch`, `study_year`, `avatar_image` and `google_photo`. Leaving those fields empty preserves existing accounts and prompts students to complete their details. The application stores the Google profile URL separately so removing an upload can restore the Google photo.
 
 Persistent application data is stored in the MySQL database.
 

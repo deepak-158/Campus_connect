@@ -3,6 +3,7 @@ import { report, block } from './safety'
 import { useEffect, useRef, useState } from 'react'
 import { signal } from './live'
 import { api, values } from './api'
+import { Icon } from './icons'
 export const Field = ({ label, ...p }) => <label>{label}<input required {...p} /></label>
 
 export const Stars = ({ done, onRate }) => done ? <em className="tag">Rated</em> :
@@ -11,7 +12,7 @@ export const Stars = ({ done, onRate }) => done ? <em className="tag">Rated</em>
 export const Upload = ({ label, path, run }) => <label>{label}<input type="file" accept="image/png,image/jpeg"
   onChange={e => { const f = new FormData(); f.append('file', e.target.files[0]); run(path, 'POST', f) }} /></label>
 
-export const Empty = ({ title, hint }) => <div className="empty"><h2>{title}</h2><p>{hint}</p></div>
+export const Empty = ({ title, hint }) => <div className="empty"><Icon name="inbox" /><h2>{title}</h2><p>{hint}</p></div>
 export const Skeleton = () => <div aria-busy="true" aria-label="Loading">{[1, 2, 3].map(n => <div key={n} className="skeleton" />)}</div>
 
 const when = at => { const d = new Date(at), time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })

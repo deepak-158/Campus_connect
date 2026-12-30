@@ -7,6 +7,7 @@ import { report } from './safety'
 import { useEffect, useState } from 'react'
 import { api } from './api'
 import { Stars, Empty, Bubbles, Composer } from './ui'
+import { Avatar } from './profile'
 
 // One shape for both kinds. payer pays, payee receives.
 export function toOrders({ sales, errands }, me) {
@@ -23,8 +24,7 @@ export function toOrders({ sales, errands }, me) {
 function progress(o) {
   o.free = Number(o.amount) === 0
   if (!o.free) {
-    o.steps.push('Payment submitted', 'Confirmed by recipient')
-    if (o.raw.refunded) o.steps.push('Refunded')
+    o.steps.push('Payment submitted', o.raw.refunded ? 'Refunded' : 'Confirmed by recipient')
     if (o.raw.received || o.raw.refunded) o.done = o.steps.length
     else if (o.raw.paymentRef) o.done = o.steps.length - 1
   }
@@ -96,7 +96,7 @@ export function OrderPage({ id, user, data, run, pay, back }) {
       {complete && <Stars done={data.rated.includes(o.key)} onRate={async n => { const c = await ask('Add a comment (optional)'); if (c !== null) run(`${o.path}/rating/${n}`, 'POST', { comment: c.slice(0, 500) }) }} />}
     </div>
     </div>
-    {other && <aside className="chatbar" aria-label="Order chat"><h2>Chat with {other.name}</h2>
+    {other && <aside className="chatbar" aria-label="Order chat"><h2><Avatar user={other} /> Chat with {other.name}</h2>
       <Bubbles msgs={thread} me={user.id} peer={other.id} thread={o.key} />
       <Composer to={other.id} thread={o.key} run={run} /></aside>}
   </article>
@@ -126,7 +126,7 @@ export function ItemView({ item, user, data, run, track, back }) {
       {mine ? <button className="primary" onClick={() => track('s' + mine.id)}>Track your reservation</button>
         : item.reserved ? <em className="tag">Someone else reserved this</em>
         : <button className="primary" disabled={busy} onClick={reserve}>Reserve and buy</button>}</div>
-    <aside className="chatbar" aria-label="Chat with seller"><h2>Chat with {seller.name}</h2>
+    <aside className="chatbar" aria-label="Chat with seller"><h2><Avatar user={seller} /> Chat with {seller.name}</h2>
       <Bubbles msgs={data.msgs.filter(m => !m.thread && [m.sender.id, m.recipient.id].includes(seller.id))} me={user.id} peer={seller.id} />
       <Composer to={seller.id} run={run} /></aside>
   </article>

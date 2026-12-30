@@ -29,9 +29,7 @@ class MediaController {
         return images.save(i).id;
     }
     @Transactional @PostMapping("/items/{id}/photo") void photo(@PathVariable Long id, @RequestParam MultipartFile file, Principal p) throws IOException {
-        Item i = items.findById(id).orElseThrow();
-        require(i.seller.id.equals(me(p).id) && !i.sold && !i.removed, HttpStatus.FORBIDDEN);
-        replaceCover(i, file);
+        replaceCover(editable(id, p), file);
     }
     private void replaceCover(Item i, MultipartFile file) throws IOException {
         String old = i.photo;
@@ -79,7 +77,7 @@ class MediaController {
         }
     }
     @Transactional @PostMapping("/me/qr") void qr(@RequestParam MultipartFile file, Principal p) throws IOException {
-        User user = me(p);
+        User user = users.lockByEmail(p.getName()).orElseThrow();
         String old = user.qr;
         user.qr = store(file);
         if (old != null) images.deleteById(old);
@@ -98,16 +96,17 @@ class MediaController {
     @GetMapping("/sales/{id}/payment") Map<String, Object> salePayment(@PathVariable Long id, Principal p) {
         Sale s = sales.findById(id).orElseThrow();
         require(s.status == SaleStatus.SOLD && s.buyer.id.equals(me(p).id), HttpStatus.FORBIDDEN);
-        return payment(s.item.seller, s.item.price);
+        return payment(s.item.seller, s.price());
     }
     @Transactional @PostMapping("/sales/{id}/paid") void paid(@PathVariable Long id, @RequestBody Map<String, String> body, Principal p) {
         Sale s = sales.findById(id).orElseThrow();
         String ref = body.getOrDefault("ref", "").trim();
-        require(s.status == SaleStatus.SOLD && s.buyer.id.equals(me(p).id) && s.paymentRef == null && s.item.price.signum() > 0, HttpStatus.FORBIDDEN);
+        require(s.status == SaleStatus.SOLD && s.buyer.id.equals(me(p).id) && s.paymentRef == null && s.price().signum() > 0, HttpStatus.FORBIDDEN);
         require(ref.matches("[A-Za-z0-9]{6,40}"), HttpStatus.BAD_REQUEST);
         claim(ref);
         s.paymentRef = ref;
-        payments.submit("s" + s.id, s.buyer, s.item.seller, s.item.price, ref);
+        payments.submit("s" + s.id, s.buyer, s.item.seller, s.price(), ref);
+        Live.sale(s);
     }
     @Transactional @PostMapping("/errands/{id}/paid") void errandPaid(@PathVariable Long id, @RequestBody Map<String, String> body, Principal p) {
         Errand e = errands.findById(id).orElseThrow();
@@ -117,12 +116,14 @@ class MediaController {
         claim(ref);
         e.paymentRef = ref;
         payments.submit("e" + e.id, e.requester, e.runner, e.reward, ref);
+        Live.delivery(e);
     }
     @Transactional @PostMapping("/errands/{id}/received") void errandReceived(@PathVariable Long id, Principal p) {
         Errand e = errands.findById(id).orElseThrow();
         require(e.runner != null && e.runner.id.equals(me(p).id) && e.paymentRef != null, HttpStatus.FORBIDDEN);
         e.received = true;
         payments.verify("e" + e.id);
+        Live.delivery(e);
     }
     @GetMapping("/errands/{id}/payment") Map<String, Object> errandPayment(@PathVariable Long id, Principal p) {
         Errand e = errands.findById(id).orElseThrow();

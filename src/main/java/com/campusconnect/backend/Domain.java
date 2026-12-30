@@ -10,11 +10,23 @@ enum Role { HOSTELLER, DAY_SCHOLAR }
 enum Status { OPEN, ACCEPTED, DELIVERED }
 
 @Entity @Table(name = "users")
+@org.hibernate.annotations.DynamicUpdate
 class User {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) public Long id;
     public String name;
     @Column(unique = true) @JsonIgnore public String email;
     @Column(unique = true) @JsonIgnore public String googleSubject;
+    @JsonIgnore @Column(length = 1024) public String googlePhoto;
+    @JsonIgnore public String avatarImage;
+    @JsonIgnore public String college, branch;
+    @JsonIgnore public Integer studyYear;
+    public String getAvatar() {
+        return avatarImage != null ? "/api/images/" + avatarImage : Objects.toString(googlePhoto, "");
+    }
+    boolean hasStudentDetails() {
+        return name != null && !name.isBlank() && college != null && !college.isBlank()
+            && branch != null && !branch.isBlank() && studyYear != null && studyYear >= 1 && studyYear <= 8;
+    }
     @JsonIgnore public String password;
     @JsonIgnore public String phone, code, purpose;
     @JsonIgnore public java.time.Instant codeExpiry;
@@ -65,6 +77,9 @@ interface Users extends JpaRepository<User, Long> {
     org.springframework.data.domain.Slice<User> students(String term, List<String> admins, org.springframework.data.domain.Pageable page);
     long countBySuspendedTrue();
     Optional<User> findByEmail(String email);
+    @org.springframework.data.jpa.repository.Lock(LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select u from User u where u.email = :email")
+    Optional<User> lockByEmail(String email);
     Optional<User> findByGoogleSubject(String subject);
 }
 
@@ -160,10 +175,22 @@ interface Ratings extends JpaRepository<Rating, Long> { List<Rating> findByRatee
 enum SaleStatus { REQUESTED, SOLD, DECLINED }
 @Entity class Sale {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) public Long id;
-    @ManyToOne public Item item; @ManyToOne public User buyer;
+    @JsonIgnore @ManyToOne public Item item;
+    @ManyToOne public User buyer;
     @Enumerated(EnumType.STRING) public SaleStatus status = SaleStatus.REQUESTED;
     public String reservedTitle;
     public BigDecimal reservedPrice;
+    void snapshot() {
+        if (reservedTitle == null) reservedTitle = item.title;
+        if (reservedPrice == null) reservedPrice = item.price;
+    }
+    String title() { return reservedTitle != null ? reservedTitle : item.title; }
+    BigDecimal price() { return reservedPrice != null ? reservedPrice : item.price; }
+    record ReservedItem(Long id, User seller, String title, BigDecimal price) {}
+    @com.fasterxml.jackson.annotation.JsonProperty("item")
+    public ReservedItem reservedItem() {
+        return new ReservedItem(item.id, item.seller, title(), price());
+    }
     @Transient public boolean refunded;
     public String paymentRef;
     public boolean received;

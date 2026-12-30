@@ -1,41 +1,304 @@
-h1 { margin-bottom:var(--s3) }
-button:hover:not(:disabled) { border-color:var(--accent) }
-button,input,select { border-color:color-mix(in srgb,var(--muted) 55%,transparent) }
-.rail { background:var(--ink); border:0; color:#fff } .brand::after { content:''; display:block; width:2.5rem; height:5px; margin-top:var(--s1); background:var(--sun); border-radius:9px }
-.rail nav button, .rail .who .link { color:#CBCBCB } .rail .who span { color:#CBCBCB }
-.rail nav button:hover { background:#ffffff14; box-shadow:none }
-.rail nav button[aria-current] { background:var(--sun); color:#4A4A4A; box-shadow:none }
-.rail .badge { background:#fff; color:#4A4A4A }
-.welcome { background:var(--ink); color:#fff; border-radius:18px; padding:var(--s4) var(--s3); margin-bottom:var(--s3) }
-.welcome h2 { font-size:clamp(1.5rem,4vw,2.25rem) } .welcome p { color:#CBCBCB; max-width:40ch } .welcome .actions { margin-top:var(--s2) }
-.welcome button { background:transparent; color:#fff; border-color:#ffffff66 }
-.welcome button.primary { background:var(--sun); border-color:var(--sun); color:#4A4A4A }
-.stats { display:flex; flex-wrap:wrap; gap:var(--s2); background:none; border:0 }
-.stats li, .stats li:nth-child(-n+2) { flex:1 1 9rem; border:1px solid var(--border); border-radius:var(--r); padding:var(--s2) }
-.stats strong { font-size:2rem }
-.rows li { background:var(--surface); border:1px solid var(--border); border-radius:var(--r); padding:var(--s2); margin-bottom:var(--s1) }
-.grid li { padding:0; overflow:hidden; border-radius:14px } .grid li > div, .grid li > .price, .grid li > .tag, .grid li > .actions { margin-inline:.8rem }
-.grid li > .actions { margin-bottom:.8rem } .grid li > .tag { justify-self:start }
-.grid img, .grid .noimg { border:0; border-radius:0 }
-.tag { border:0; background:color-mix(in srgb,var(--muted) 16%,transparent); font-weight:600 }
-.tag[data-s=open] { background:var(--sun); color:#4A4A4A } .tag[data-s=accepted] { background:var(--accent); color:var(--on-accent) }
-.tag[data-s=delivered] { background:#17794a; color:#fff }
-.toolbar input[type=search] { flex:3 1 16rem; border-radius:99px; padding-inline:1.2rem }
-.composer { border-top:5px solid var(--sun); border-radius:14px }
-.empty { border:2px dashed var(--border); border-radius:14px; text-align:center; padding:var(--s4) var(--s2) }
-.steps li { position:relative; border:0; padding:.5rem 0 .5rem 2rem }
-.steps li::before { content:''; position:absolute; left:0; top:.8rem; width:14px; height:14px; border-radius:50%; border:3px solid var(--border); background:var(--surface) }
-.steps li:not(:last-child)::after { content:''; position:absolute; left:6px; top:1.7rem; bottom:-.7rem; width:2px; background:var(--border) }
-.steps li.done::before { background:var(--accent); border-color:var(--accent) } .steps li.done::after { background:var(--accent) }
-.steps li[aria-current]::before { background:var(--sun); border-color:var(--sun) }
-.hero { background:var(--ink); color:#fff; border-radius:24px; padding:var(--s4); align-self:stretch; display:grid; align-content:center; margin:var(--s2) }
-.hero em { color:var(--sun) } .hero .eyebrow { display:none }
-.auth .panel { padding:var(--s3) }
-.compose-toggle { display:none }
-@media (max-width:52rem) {
-  .rail { background:var(--ink) } .rail nav button[aria-current] { color:#4A4A4A; background:var(--sun) }
-  .compose-toggle { display:block; width:100%; order:-2 } .composer { display:none } .composer.show { display:grid }
-  .hero { padding:var(--s3) } .welcome { padding:var(--s3) var(--s2) }
+/* Profile and account setup */
+.onboarding { max-width: 760px; padding: var(--gap); margin: auto }
+.onboarding header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: var(--gap) }
+.onboarding .details { padding: clamp(24px, 4vw, 50px); border-top: 6px solid var(--sun) }
+.onboarding h1 { font-size: clamp(2rem, 4vw, 3rem) }
+.details, .settings section, .composer, .order-main, .chatbar, .chat {
+  padding: var(--gap); border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius);
 }
-.tag[data-s=open] { box-shadow: inset 0 0 0 1px #6D8196; }
-.steps li[aria-current]::before { border-color:#6D8196; }
+.details { gap: 22px }
+.details p { margin-top: 8px }
+.details > .actions { gap: 20px }
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 16px }
+.fields:has(select) > :first-child { grid-column: 1 / -1 }
+.settings { display: grid; gap: var(--gap); grid-template-columns: 1.3fr 1fr; align-items: start }
+.settings > div, .settings section { display: grid; gap: 16px }
+.settings section { gap: 12px }
+.settings section .rows { border: 0; border-radius: 0 }
+.settings section .rows li { padding: 10px 0 }
+.photo, .saved { display: flex; gap: 18px; align-items: center }
+.photo { padding-block: 8px }
+.photo .avatar { width: clamp(68px, 8vw, 96px); font-size: 1.6rem }
+.photo small { display: block; margin-top: 6px }
+.saved { color: var(--accent); gap: 8px }
+.file-picker { padding: 9px 13px; font-size: .9rem }
+.file-picker .icon { width: 18px }
+
+/* Marketplace, requests, admin and alerts */
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px }
+.toolbar input[type=search] { flex: 4 1 220px }
+.toolbar > * { flex: 1 1 138px }
+.toolbar input[type=number], .toolbar button { flex: 1 1 100px }
+.toolbar button { white-space: nowrap }
+.split, .order { display: grid; grid-template-columns: minmax(0, 1fr) clamp(310px, 32vw, 390px); gap: var(--gap); align-items: start }
+.split > section, .view > div > section:has(.toolbar) { display: grid; gap: 20px; align-content: start }
+.composer { gap: 14px }
+.composer h2 { margin-bottom: 5px; font-size: 1.55rem }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(212px, 100%), 1fr)); gap: 16px }
+.grid li {
+  display: flex; flex-direction: column; gap: 12px; position: relative; overflow: hidden;
+  border-radius: 16px; border: 1px solid var(--line); background: var(--surface); padding-bottom: 15px;
+}
+.grid li > :not(:first-child) { margin-inline: 16px }
+.grid img, .noimg { width: 100%; aspect-ratio: 4 / 3 }
+.noimg {
+  display: grid; place-items: center; align-content: center; gap: 8px;
+  color: var(--accent); background-color: var(--tint); font-size: .88rem; font-weight: 600;
+}
+.noimg .icon { width: 34px; height: 34px }
+.grid .price { margin-top: auto }
+.grid button { flex: 1 }
+.grid .tag { position: absolute; top: 14px; right: 0; background: var(--warm) }
+.grid h2, .rows h2 { font-size: 1.2rem; letter-spacing: -.025em }
+.grid .muted, .rows .muted { margin-top: 5px; font-size: .91rem; line-height: 1.4 }
+.price { font-size: 1.35rem; font-variant-numeric: tabular-nums }
+.rows:not(:empty) { border: 1px solid var(--line); background-color: var(--surface); border-radius: 14px; overflow: hidden }
+section > h2 + .rows { margin-top: 14px }
+.rows li { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 18px 20px }
+.rows li + li { border-top: 1px solid var(--line) }
+.rows li > div:first-child { flex: 1 1 165px }
+.rows .unread { background: var(--tint); border-left: 4px solid var(--accent) }
+.tag {
+  border-radius: 6px; background: var(--tint); color: var(--accent); padding: 5px 9px;
+  font-style: normal; font-size: .84rem; font-weight: 600; text-transform: capitalize;
+}
+.tag[data-s=open] { background: var(--warm); color: var(--ink) }
+.tag[data-s=expired] { background: var(--warning); color: var(--danger) }
+.empty { display: grid; place-items: center; text-align: center; gap: 12px; padding: clamp(52px, 9vh, 110px) 12px }
+.empty h2 { font-size: 1.45rem }
+.empty p { max-width: 36ch; color: var(--muted) }
+.empty .icon { width: 60px; height: 60px; padding: 15px; margin-bottom: 5px; background-color: var(--warm); color: var(--ink); border-radius: 50% }
+.skeleton { background: var(--line); border-radius: 14px; height: 82px; margin-bottom: 15px }
+
+/* Orders */
+.segment { display: flex; gap: 8px }
+.segment button { min-width: 100px }
+.order { grid-template-columns: minmax(0, 1fr) minmax(300px, 42%) }
+.order-main { display: grid; gap: 18px; justify-items: start }
+.order-main header, .order-main section { width: 100% }
+.order-main header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px }
+.order-main h3 { margin-bottom: 12px }
+.order-main .rows { background: var(--paper) }
+.order-main .rows li { padding: 12px 14px }
+.order-main .price { font-size: 1.7rem }
+.order-main > .primary { width: 100% }
+.detail img { object-fit: contain; width: 100%; max-height: 44vh; border-radius: 12px }
+.steps li { position: relative; padding: 8px 0 8px 32px; color: var(--muted) }
+.steps li::before, .steps li:not(:last-child)::after { position: absolute; content: ''; background: var(--line) }
+.steps li::before { top: 13px; left: 0; width: 14px; height: 14px; border-radius: 50% }
+.steps li:not(:last-child)::after { top: 27px; bottom: -13px; left: 6px; width: 2px }
+.steps li.done::before, .steps li.done:not(:last-child)::after { background: var(--accent) }
+.steps li[aria-current] { color: var(--ink); font-weight: 700 }
+.steps li[aria-current]::before { background: var(--sun); box-shadow: 0 0 0 3px var(--warm) }
+.stars { display: flex; flex-wrap: wrap; gap: 1px }
+.stars button { border: none; color: var(--muted); padding: 4px; width: 38px; font-size: 1.5rem }
+.stars button:hover, .stars button:has(~ button:hover) { color: var(--sun) }
+
+/* Conversations */
+.chat, .chatbar { padding: 0; overflow: hidden; height: clamp(380px, calc(100dvh - 170px), 820px) }
+.chat { display: grid; grid-template-columns: minmax(225px, 31%) 1fr }
+.chatbar { position: sticky; top: 16px }
+.chat nav { overflow-y: auto; border-right: 1px solid var(--line) }
+.convo {
+  display: grid; align-items: center; grid-template-columns: auto 1fr; width: 100%; gap: 2px 12px;
+  text-align: left; padding: 16px; border: none; border-bottom: 1px solid var(--line); border-radius: 0;
+}
+.convo .avatar { grid-row: 1 / 4 }
+.convo b, .convo small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.convo small { font-weight: 400 }
+.convo .badge { margin-left: 10px }
+.convo[aria-pressed=true], .convo[aria-pressed=true]:hover:enabled { background: var(--tint); color: var(--ink) }
+.thread, .chatbar { display: flex; flex-direction: column; min-height: 0 }
+.thread > p { margin: auto; text-align: center; padding: 15px; color: var(--muted) }
+.thread header, .chatbar > h2 { display: flex; gap: 12px; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line) }
+.chat h2, .chatbar > h2 { font-size: 1.22rem }
+.bubbles { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; flex: 1; padding: 12px 17px; background: var(--paper) }
+.bubbles li { align-self: start; max-width: 86% }
+.bubbles .hint { align-self: center; color: var(--muted); font-size: .86rem }
+.hint .link + .link { margin-left: 16px }
+.bubbles .mine { align-self: end; text-align: right }
+.bubbles li p { background: var(--surface); border-radius: 16px 16px 16px 2px; padding: 11px 15px; text-align: left; line-height: 1.4; white-space: pre-wrap }
+.bubbles .mine p { background-color: var(--tint); border-radius: 16px 16px 2px }
+.bubbles small { font-size: .78rem }
+.bubbles small .link { margin-left: 8px }
+.bubbles .read { color: var(--accent) }
+.composebar { display: flex; gap: 6px; padding: 12px; border-top: 1px solid var(--line) }
+.composebar input { flex: 1 }
+.attach { display: grid; place-items: center; width: 40px; font-size: 1.36rem; color: var(--accent); cursor: pointer }
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes rise { from { opacity: 0; transform: translateY(7px) } }
+  @keyframes breathe { to { opacity: .38 } }
+  .hero-copy, .panel, .onboarding .details { animation: rise .45s ease-out both }
+  .panel { animation-delay: .07s }
+  .view { animation: rise .22s ease-out both }
+  .skeleton { animation: breathe .85s infinite alternate }
+  .shortcuts button .icon:last-child { transition: transform .18s }
+  .shortcuts button:hover .icon:last-child { transform: translateX(3px) }
+}
+
+/* Compact laptop and tablet */
+@media (max-width: 1180px) {
+  :root { --rail: 224px; --gutter: 26px }
+  .rail { padding-inline: 12px }
+  .rail .brand { font-size: 1.24rem }
+  .shortcuts button { flex-wrap: wrap; align-content: start }
+  .shortcuts button > span { flex: 0 0 100%; order: 1 }
+  .panel { width: min(400px, 82%); margin-left: 0 }
+  .settings { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) }
+  .settings .fields { grid-template-columns: 1fr }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)) }
+}
+@media (max-width: 1060px) {
+  :root { --rail: 88px }
+  .rail { padding: 22px 14px }
+  .rail nav button { justify-content: center }
+  .rail .brand > span, .rail nav button span:not(.badge), .who button span:not(.avatar) { display: none }
+  .rail .brand svg { width: 42px }
+  .who { flex-direction: column; gap: 10px }
+  .rail .badge, .topbar .badge { position: absolute; top: 2px; right: 1px; font-size: .7rem; height: 19px; min-width: 19px }
+  .auth { grid-template-columns: 48% minmax(0, 1fr) }
+  .hero { --pad: 28px }
+  .hero-copy h1 { font-size: clamp(2.65rem, 5.35vw, 3.7rem) }
+  .hero-copy p { max-width: 29ch }
+  .hero > img { margin-top: 0; object-position: 40% 80% }
+  .panel { width: min(400px, 86%) }
+  input, select { min-height: 48px; font-size: 1rem }
+  .welcome > div { padding-right: 0 }
+  .welcome { grid-template-columns: 48% 1fr }
+  .welcome img { max-height: none }
+  .order-main { gap: 14px }
+  .details .actions { gap: 12px }
+}
+@media (max-width: 920px) {
+  .split { display: grid; grid-template-columns: 1fr }
+  .compose-toggle { display: flex; order: -2; justify-self: start }
+  .composer { display: none; order: -1; grid-template-columns: 1fr 1fr }
+  .composer h2, .composer button { grid-column: 1 / -1 }
+  .composer.show { display: grid }
+  .order { grid-template-columns: 1fr }
+  .chatbar { position: static; height: clamp(350px, 64dvh, 600px) }
+  .settings { display: block }
+  .settings .fields { grid-template-columns: 1fr 1fr }
+  .settings > div { margin-top: var(--gap); grid-template-columns: 1fr 1fr; align-items: start }
+  .chat { grid-template-columns: minmax(220px, 36%) minmax(0, 1fr) }
+  .thread header, .chatbar > h2, .composebar { padding: 10px }
+  .convo { padding-inline: 10px; column-gap: 8px }
+  .convo .avatar { width: 36px }
+  .shortcuts button { padding: 10px 12px }
+  .shortcuts small { font-size: .82rem }
+  .overview .stats { grid-template-columns: repeat(4, 1fr) }
+}
+@media (max-width: 920px) and (min-width: 701px) and (orientation: portrait) {
+  .auth { padding: 22px; display: flex; flex-direction: column; align-items: center; gap: 32px }
+  .hero { min-height: 305px; max-height: 460px; display: grid; grid-template-columns: 45% 1fr; grid-template-rows: auto 1fr; padding: 28px 0 0 28px; flex: 1 }
+  .hero .brand { font-size: 1.35rem }
+  .hero-copy { margin-block: auto; padding-block: 25px }
+  .hero-copy p { font-size: .95rem }
+  .hero > img { grid-area: 1 / 2 / 3 / 3; margin: -28px 0 0; width: 100%; height: calc(100% + 28px); object-position: 44% 65%; mask-image: linear-gradient(to right, transparent, black 15%) }
+  .panel { margin-block: auto; padding: 8px 0 40px }
+}
+
+/* Phones */
+@media (max-width: 700px) {
+  :root { --rail: 0px; --gutter: clamp(14px, 4.5vw, 26px); --gap: 18px; --radius: 15px }
+  .auth { padding: 0; display: block }
+  .hero { padding: 0; border-radius: 0; background: var(--paper); color: var(--ink) }
+  .hero .brand, .topbar .brand, .onboarding .brand { font-size: 1.28rem; gap: 7px }
+  .hero .brand { margin: 13px var(--gutter) }
+  .brand svg { width: 32px }
+  .hero-copy { position: absolute; clip-path: inset(50%); height: 1px; overflow: hidden }
+  .hero > img {
+    flex: none; height: clamp(125px, 21svh, 205px); margin: 0 var(--gutter); object-position: center 65%;
+    mask-image: none; min-height: 0; border-radius: 16px;
+  }
+  .panel { width: min(420px, 100% - 2 * var(--gutter)); margin: auto; padding: clamp(22px, 4svh, 36px) 0 32px }
+  .panel h2 { font-size: 2rem }
+  .panel form { gap: 16px }
+  .panel .muted { margin-top: 7px; font-size: .94rem }
+  .panel label { gap: 6px }
+  .switch, .google, .divider, .divider + form { margin-top: 15px }
+  .panel input, .panel select, .panel .primary { min-height: 48px }
+  .shell { display: block }
+  .shell main { padding: 0 var(--gutter) calc(var(--bottom) + 28px) }
+  .shell h1 { font-size: 1.9rem; scroll-margin-top: 80px }
+  .topbar {
+    display: flex; align-items: center; gap: 3px; padding: 9px var(--gutter); margin-inline: calc(-1 * var(--gutter));
+    background: var(--surface); border-bottom: 1px solid var(--line);
+  }
+  .topbar .brand { flex: 1 }
+  .topbar button { padding: 3px; width: 44px; flex: none }
+  .topbar .avatar { width: 36px; font-size: .83rem }
+  .rail {
+    position: fixed; inset: auto 0 0; z-index: 3; height: var(--bottom); border-right: none;
+    border-top: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); overflow: visible;
+  }
+  .rail .brand, .who, .rail nav [data-k=profile], .rail nav [data-k=notes] { display: none }
+  .rail nav { display: flex; gap: 0; justify-content: center; height: 100% }
+  .rail nav button { flex: 1; gap: 4px; padding: 5px 1px; flex-direction: column; font-size: clamp(.64rem, 3.2vw, .78rem) }
+  .rail nav button span:not(.badge) { display: block }
+  .rail nav button:focus-visible { outline-offset: -3px }
+  .mobile-exit { display: flex }
+  .welcome { grid-template-columns: 55% 1fr }
+  .welcome h2 { font-size: clamp(1.85rem, 6.5vw, 2.4rem) }
+  .welcome > div { position: relative; z-index: 1; padding: 22px 0 22px 18px }
+  .welcome p { font-size: .93rem; margin: 8px 0 15px }
+  .welcome button { white-space: nowrap; font-size: .88rem; gap: 5px; padding-inline: 12px }
+  .welcome img { object-position: 12% 65%; mask-image: linear-gradient(to right, transparent, black 23%) }
+  .shortcuts { display: grid; padding: 4px 0 }
+  .shortcuts button, .shortcuts button + button { flex-wrap: nowrap; padding: 11px 4px; gap: 12px; border-left: none }
+  .shortcuts button > span { flex: 1; order: 0 }
+  .shortcuts .icon:first-child { width: 42px; height: 42px }
+  .overview .stats { grid-template-columns: 1fr 1fr }
+  .stats strong { font-size: 1.8rem }
+  .stats span { font-size: .85rem }
+  .onboarding { padding: var(--gutter) }
+  .onboarding .details { padding: 18px }
+  .details, .composer { gap: 15px }
+  .settings > div, .settings .fields, .fields, .composer { grid-template-columns: 1fr }
+  .photo { gap: 12px }
+  .photo .actions { gap: 6px }
+  .photo small { font-size: .8rem }
+  .details > .actions { justify-content: space-between; gap: 12px }
+  .compose-toggle { justify-self: stretch }
+  .toolbar { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px }
+  .toolbar input[type=search] { grid-column: 1 / -1; grid-row: 1 }
+  .toolbar > :last-child:nth-child(even) { grid-column: 1 / -1 }
+  .toolbar select { padding-inline: 8px; font-size: .91rem }
+  .grid { grid-template-columns: repeat(2, 1fr); gap: 10px }
+  .grid li > :not(:first-child) { margin-inline: 12px }
+  .grid li { padding-bottom: 12px; gap: 9px }
+  .grid h2 { font-size: 1.06rem }
+  .grid .muted { font-size: .83rem }
+  .grid .actions { gap: 6px }
+  .grid .actions button { padding: 7px; font-size: .88rem }
+  .rows li { gap: 10px; padding: 14px }
+  .rows li > div:first-child { flex-basis: 100% }
+  .rows button, .rows li > .actions { margin-left: auto }
+  .rows .price { font-size: 1.15rem }
+  .chat { grid-template-columns: 1fr; height: max(290px, calc(100dvh - var(--bottom) - 187px)) }
+  .chat nav { border: none }
+  .chat:not(.open) .thread, .chat.open nav { display: none }
+  .thread header { gap: 8px }
+  .back.link { display: inline-flex; flex: none; font-size: .84rem }
+  .thread .avatar { width: 32px }
+  .thread h2 { font-size: 1.04rem }
+  .bubbles { padding: 10px }
+  .toast { bottom: calc(var(--bottom) + 10px) }
+  button, input, select, .composebar { scroll-margin-bottom: calc(var(--bottom) + 12px) }
+}
+@media (max-width: 365px) {
+  :root { --gap: 14px }
+  .brand svg { width: 28px }
+  .topbar .brand, .onboarding .brand { font-size: 1.1rem }
+  .photo { align-items: start }
+  .photo .avatar { width: 52px }
+  .photo .file-picker, .photo .link { font-size: .82rem; padding-inline: 8px }
+  .fields { gap: 12px }
+  .grid { grid-template-columns: 1fr }
+  .grid img, .noimg { aspect-ratio: 5 / 3 }
+  .details > .actions { display: grid; grid-template-columns: 1fr }
+  .welcome button { padding-inline: 9px; font-size: .82rem }
+  .welcome button .icon { width: 16px }
+  .password .forgot { font-size: .8rem }
+}

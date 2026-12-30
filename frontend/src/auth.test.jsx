@@ -34,6 +34,7 @@ test('Google sign-in loads the runtime client ID and reuses the credential after
     expect(options.client_id).toBe('test-id')
     await act(async () => options.callback({ credential: 'sample' }))
     expect(document.querySelector('input[type=password]')).toBeNull()
+    expect(document.querySelector('.google').hidden).toBe(true)
     document.querySelector('select').value = user.role
     await act(async () => document.querySelector('form').requestSubmit())
     expect(requests).toEqual([{ credential: 'sample' }, { credential: 'sample', role: user.role }])

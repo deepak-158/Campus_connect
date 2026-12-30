@@ -1,12 +1,50 @@
 :root {
-  --bg:#FFFFE3; --surface:#fff; --border:#CBCBCB; --text:#4A4A4A; --muted:#5f6670;
-  --accent:#566a80; --on-accent:#fff; --ink:#4A4A4A; --sun:#FFFFE3;
-  --s1:.5rem; --s2:1rem; --s3:1.5rem; --s4:2.5rem; --r:10px; --t:180ms ease-out;
-  color-scheme:light dark;
+  --paper: #fbfaf5;
+  --surface: #fff;
+  --ink: #123a32;
+  --muted: #51675f;
+  --accent: #006e4e;
+  --active: #005038;
+  --on-accent: #fff;
+  --tint: #e4f3e9;
+  --line: #dce3db;
+  --control: #b9c7bf;
+  --field: #fff;
+  --sky: #bde7ef;
+  --sun: #ffbe49;
+  --warm: #fff0cf;
+  --danger: #883421;
+  --warning: #ffede5;
+  --display: 'Bricolage Grotesque', 'Trebuchet MS', sans-serif;
+  --radius: 18px;
+  --gutter: clamp(20px, 3.6vw, 64px);
+  --gap: clamp(16px, 2vw, 28px);
+  --rail: 250px;
+  --bottom: calc(68px + env(safe-area-inset-bottom));
+  font-family: 'Instrument Sans', 'Segoe UI', sans-serif;
+  color: var(--ink);
+  background-color: var(--paper);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  accent-color: var(--accent);
 }
-@media (prefers-color-scheme:dark) {
+
+@media (prefers-color-scheme: dark) {
   :root {
-    --bg:#333333; --surface:#4A4A4A; --border:#6D8196; --text:#FFFFE3; --muted:#CBCBCB;
-    --accent:#b3c2d1; --on-accent:#333333; --ink:#262626;
+    color-scheme: dark;
+    --paper: #0e201c;
+    --surface: #162c25;
+    --ink: #eff8ef;
+    --muted: #afc9bf;
+    --accent: #8be4b7;
+    --active: #b1f4cf;
+    --on-accent: #073525;
+    --tint: #214638;
+    --line: #304b41;
+    --control: #537166;
+    --field: #11251e;
+    --warm: #52391e;
+    --danger: #ffd7c9;
+    --warning: #4b2823;
   }
 }

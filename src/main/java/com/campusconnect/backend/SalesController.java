@@ -19,7 +19,7 @@ class SalesController {
     @Transactional void expire() {
         for (Sale s : sales.findByStatusAndCreatedBefore(SaleStatus.REQUESTED, java.time.Instant.now().minusSeconds(172800))) {
             s.status = SaleStatus.DECLINED; s.item.reserved = false;
-            notes.save(new Note(s.buyer, "Reservation expired: " + s.item.title));
+            notes.save(new Note(s.buyer, "Reservation expired: " + s.title()));
         }
     }
     @GetMapping("/sales") List<Sale> mine(Principal p) {
@@ -36,8 +36,10 @@ class SalesController {
         require(u.role == Role.HOSTELLER && !i.reserved && !i.sold && !i.removed && !i.seller.suspended && !i.seller.id.equals(u.id));
         i.reserved = true;
         Sale s = new Sale(); s.item = i; s.buyer = u;
-        s.reservedTitle = i.title; s.reservedPrice = i.price;
+        s.snapshot();
         sales.save(s);
+        Live.sale(s);
+        Live.changed(i.seller, "notes");
         notes.save(new Note(i.seller, u.name + " wants to buy " + i.title));
     }
     // The seller confirms a sale; either side can call off a pending request.
@@ -48,11 +50,15 @@ class SalesController {
         if (action.equals("confirm")) {
             require(seller && !s.item.sold && !s.item.removed);
             s.item.sold = true;
-            sales.findByItem(s.item).forEach(o -> o.status = SaleStatus.DECLINED);
+            sales.findByItem(s.item).stream().filter(o -> o.status == SaleStatus.REQUESTED && !o.id.equals(s.id))
+                .forEach(o -> { o.status = SaleStatus.DECLINED; Live.sale(o); });
             s.status = SaleStatus.SOLD;
-            payments.expect("s" + s.id, s.buyer, s.item.seller, s.item.price);
+            payments.expect("s" + s.id, s.buyer, s.item.seller, s.price());
         } else { require(action.equals("decline")); s.status = SaleStatus.DECLINED; s.item.reserved = false; }
-        notes.save(new Note(seller ? s.buyer : s.item.seller, s.item.title + ": " + s.status.name().toLowerCase()));
+        User recipient = seller ? s.buyer : s.item.seller;
+        notes.save(new Note(recipient, s.title() + ": " + s.status.name().toLowerCase()));
+        Live.sale(s);
+        Live.changed(recipient, "notes");
     }
     @Transactional @PostMapping("/sales/{id}/received") void received(@PathVariable Long id, Principal p) {
         Sale s = sales.findById(id).orElseThrow();
@@ -60,15 +66,19 @@ class SalesController {
         if (s.received) return;
         s.received = true;
         payments.verify("s" + s.id);
-        notes.save(new Note(s.buyer, "Payment confirmed for " + s.item.title));
+        notes.save(new Note(s.buyer, "Payment confirmed for " + s.title()));
+        Live.sale(s);
+        Live.changed(s.buyer, "notes");
     }
     @Transactional @PostMapping("/sales/{id}/rating/{stars}") void rate(@PathVariable Long id, @PathVariable int stars, @RequestBody(required = false) Map<String, String> body, Principal p) {
         User u = me(p); Sale s = sales.findById(id).orElseThrow();
         boolean seller = s.item.seller.id.equals(u.id);
         require(stars >= 1 && stars <= 5 && s.status == SaleStatus.SOLD && (seller || s.buyer.id.equals(u.id)));
         Rating r = new Rating(); r.sale = s; r.rater = u; r.ratee = seller ? s.buyer : s.item.seller; r.stars = stars; r.comment = SocialController.comment(body);
+        ratings.saveAndFlush(r);
         if (!Boolean.TRUE.equals(r.ratee.muteRatings)) notes.save(new Note(r.ratee, u.name + " rated you " + stars + " stars"));
-        ratings.save(r);
+        Live.changed(r.rater, "rated");
+        Live.changed(r.ratee, "rating", "notes");
     }
     @GetMapping("/ratings/mine") List<String> rated(Principal p) {
         return ratings.findByRater(me(p)).stream().map(r -> r.sale != null ? "s" + r.sale.id : "e" + r.errand.id).toList();
